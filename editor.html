@@ -1,0 +1,984 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>한동대 평면도 편집기</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+  /* 지도 사이트와 같은 민트 계열. 왼쪽: 건물·층·목록 / 가운데: 도면 / 오른쪽: 도구·속성 */
+  :root {
+    --bg: #eaf3f0; --panel: #f6faf9; --fg: #10312b; --muted: #5f7a74; --line: #d3e4df;
+    --accent: #0e8c74; --accent-fg: #ffffff; --hover: #e6f1ee; --paper: #fbfdfc;
+    --outline: #0e8c74; --grid: #dbe9e4; --grid-strong: #c3dcd4; --danger: #c2412d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #061311; --panel: #0a1917; --fg: #d6f3ec; --muted: #6f948b; --line: #17302b;
+      --accent: #4fe3c1; --accent-fg: #04201a; --hover: #10241f; --paper: #081614;
+      --outline: #4fe3c1; --grid: #11292a; --grid-strong: #183a35; --danger: #ef6a55;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg);
+    font-family: "Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+    font-size: 14px; -webkit-font-smoothing: antialiased; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  .app { display: grid; grid-template-rows: auto 1fr; height: 100%; }
+
+  header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 16px; background: var(--panel);
+    border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 16px; margin: 0 8px 0 0; white-space: nowrap; }
+  header .grow { flex: 1; }
+  .status { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .btn { height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel);
+    cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; color: var(--fg); }
+  .btn:hover { background: var(--hover); }
+  .btn.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+  .btn:focus-visible, .chip:focus-visible, .tool:focus-visible, .row-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+  .main { display: grid; grid-template-columns: 260px 1fr 270px; min-height: 0; }
+  aside { background: var(--panel); min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
+  aside.left { border-right: 1px solid var(--line); }
+  aside.right { border-left: 1px solid var(--line); }
+  section { padding: 14px 16px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+  section h2 { font-size: 11.5px; font-weight: 700; color: var(--muted); margin: 0; letter-spacing: .02em; }
+  select, input[type=text], textarea { width: 100%; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px;
+    background: var(--bg); outline: none; }
+  select:focus, input[type=text]:focus, textarea:focus { border-color: var(--accent); }
+  textarea { resize: vertical; min-height: 56px; }
+  label.f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { height: 28px; padding: 0 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); cursor: pointer;
+    font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .chip[aria-pressed=true] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+  .chip.add { border-style: dashed; color: var(--muted); }
+  .chip .n { opacity: .7; margin-left: 4px; }
+
+  .list { display: flex; flex-direction: column; }
+  .row-item { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 6px; cursor: pointer; border: 0;
+    background: none; text-align: left; width: 100%; }
+  .row-item:hover { background: var(--hover); }
+  .row-item[aria-selected=true] { background: var(--hover); font-weight: 600; }
+  .row-item .sw { width: 10px; height: 10px; border-radius: 2px; flex: none; }
+  .row-item .sw.pt { border-radius: 50%; }
+  .row-item small { margin-left: auto; color: var(--muted); font-size: 11.5px; }
+  .empty { color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+
+  .tools { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+  .tool { height: 54px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 12px; }
+  .tool svg { width: 18px; height: 18px; }
+  .tool kbd { font: inherit; font-size: 10.5px; color: var(--muted); }
+  .tool[aria-pressed=true] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+  .tool[aria-pressed=true] kbd { color: inherit; opacity: .8; }
+  .tool[disabled] { opacity: .4; cursor: default; }
+  .stamps { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .stamp { display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px;
+    background: var(--panel); cursor: pointer; font-size: 12.5px; text-align: left; }
+  .stamp:hover { background: var(--hover); }
+  .stamp[aria-pressed=true] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .stamp i { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; flex: none; }
+  .stamp i svg { width: 12px; height: 12px; }
+
+  .stage { position: relative; min-width: 0; min-height: 0; background: var(--paper); overflow: hidden; }
+  #svg { width: 100%; height: 100%; display: block; touch-action: none; user-select: none; }
+  #svg.t-room, #svg.t-point, #svg.t-poly { cursor: crosshair; }
+  #svg.t-bg { cursor: move; }
+  .zoom { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 6px; }
+  .zoom .btn { width: 32px; padding: 0; justify-content: center; }
+  .scale { position: absolute; left: 12px; bottom: 12px; font-size: 11.5px; color: var(--muted); display: flex; align-items: flex-end; gap: 6px; }
+  .scale i { display: block; height: 6px; border: 1.5px solid var(--muted); border-top: 0; }
+  .hint { position: absolute; left: 12px; top: 10px; right: 12px; font-size: 12px; color: var(--muted); pointer-events: none; }
+  .north { position: absolute; right: 12px; top: 10px; width: 30px; height: 30px; }
+
+  .meta { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, var(--line)); }
+  .range { display: grid; grid-template-columns: 52px 1fr 40px; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+  .range output { text-align: right; font-variant-numeric: tabular-nums; }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--fg); color: var(--panel);
+    padding: 9px 14px; border-radius: 6px; font-size: 13px; max-width: calc(100% - 32px); }
+  .toast[hidden] { display: none; }
+  .confirm { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12.5px; }
+  [hidden] { display: none !important; }
+
+  @media (max-width: 900px) {
+    .main { grid-template-columns: 1fr; grid-template-rows: auto 60vh auto; }
+    aside.left, aside.right { border: 0; overflow: visible; }
+    .stage { border-block: 1px solid var(--line); }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>한동대 평면도 편집기</h1>
+    <span class="status" id="status">불러오는 중…</span>
+    <span class="grow"></span>
+    <a class="btn" id="toMap" target="_blank" rel="noopener">지도에서 미리보기</a>
+    <label class="btn" for="importFile">파일 불러오기</label>
+    <input type="file" id="importFile" accept=".json,application/json" hidden>
+    <button class="btn primary" id="exportBtn">floorplans.json 내보내기</button>
+  </header>
+
+  <div class="main">
+    <aside class="left">
+      <section>
+        <h2>건물</h2>
+        <select id="bSel" aria-label="건물 선택"></select>
+        <div class="meta" id="bMeta"></div>
+      </section>
+      <section>
+        <h2>층</h2>
+        <div class="chips" id="floors"></div>
+      </section>
+      <section style="flex:1">
+        <h2 id="listTitle">이 층의 공간</h2>
+        <div class="list" id="items"></div>
+      </section>
+    </aside>
+
+    <main class="stage" id="stage">
+      <svg id="svg" xmlns="http://www.w3.org/2000/svg" aria-label="평면도"></svg>
+      <div class="hint" id="hint"></div>
+      <svg class="north" id="north" viewBox="0 0 30 30" aria-label="북쪽"><g id="northG">
+        <path d="M15 4 L19 16 L11 16 Z" fill="var(--accent)"/><path d="M15 26 L19 16 L11 16 Z" fill="var(--muted)" opacity=".5"/>
+        <text x="15" y="3.6" font-size="5" text-anchor="middle" fill="var(--fg)" font-weight="700">N</text></g></svg>
+      <div class="scale" id="scale"><i id="scaleBar"></i><span id="scaleText"></span></div>
+      <div class="zoom">
+        <button class="btn" id="zoomOut" aria-label="축소">−</button>
+        <button class="btn" id="zoomFit" aria-label="건물에 맞추기" style="width:auto;padding:0 10px">맞춤</button>
+        <button class="btn" id="zoomIn" aria-label="확대">+</button>
+      </div>
+    </main>
+
+    <aside class="right">
+      <section>
+        <h2>도구</h2>
+        <div class="tools" role="group" aria-label="도구">
+          <button class="tool" data-tool="select" aria-pressed="true">
+            <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 2.5 L4 14 L7.2 11 L9.6 16 L11.6 15 L9.3 10.2 L13.6 10.2 Z" stroke-linejoin="round"/></svg>
+            선택 <kbd>V</kbd></button>
+          <button class="tool" data-tool="room" aria-pressed="false">
+            <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="4" width="13" height="10" rx="1"/></svg>
+            네모 그리기 <kbd>R</kbd></button>
+          <button class="tool" data-tool="poly" aria-pressed="false">
+            <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M3 4.5 L10 3 L15 8 L12.5 15 L4 13 Z"/></svg>
+            다각형 그리기 <kbd>G</kbd></button>
+          <button class="tool" data-tool="point" aria-pressed="false">
+            <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="9" cy="8" r="3"/><path d="M9 11 V16"/></svg>
+            지점 찍기 <kbd>P</kbd></button>
+        </div>
+        <label style="display:flex;gap:8px;align-items:center;font-size:12.5px"><input type="checkbox" id="snap" checked> 0.5m 격자에 맞추기</label>
+      </section>
+
+      <section>
+        <h2>시설 놓기</h2>
+        <div class="stamps" id="stamps"></div>
+        <label style="display:flex;gap:8px;align-items:center;font-size:12.5px"><input type="checkbox" id="allFloors"> 모든 층의 같은 자리에 놓기</label>
+        <p class="empty" style="margin:0">버튼을 고른 뒤 도면을 누를 때마다 하나씩 놓여요. 다 놓았으면 Esc. 계단·엘리베이터는 모든 층에 한 번에 놓을 수 있어요.</p>
+      </section>
+
+      <section id="multi" hidden>
+        <h2 id="multiTitle">여러 공간 선택됨</h2>
+        <p class="empty" style="margin:0" id="multiNote"></p>
+        <button class="btn primary" id="mergeBtn" style="justify-content:center">하나로 합치기</button>
+        <div class="confirm">
+          <button class="btn danger" id="mDel">선택한 공간 모두 삭제</button>
+          <span id="mDelAsk" hidden>정말 지울까요? <button class="btn danger" id="mDelYes">지우기</button> <button class="btn" id="mDelNo">취소</button></span>
+        </div>
+      </section>
+
+      <section id="props" hidden>
+        <h2 id="propTitle">선택한 공간</h2>
+        <label class="f">이름<input type="text" id="pName" placeholder="예: 313호, 남자 화장실, 히즈빈스"></label>
+        <label class="f">종류<select id="pCat"></select></label>
+        <label class="f">메모 <span style="font-size:11px">(선택)</span><textarea id="pNote" placeholder="예: 평일 9시–18시, 2층 계단 옆"></textarea></label>
+        <div class="meta" id="pSize"></div>
+        <div class="confirm">
+          <button class="btn danger" id="pDel">삭제</button>
+          <span id="pDelAsk" hidden>정말 지울까요? <button class="btn danger" id="pDelYes">지우기</button> <button class="btn" id="pDelNo">취소</button></span>
+        </div>
+      </section>
+
+      <section>
+        <h2>배경 도면 사진 (따라 그리기용)</h2>
+        <p class="empty" style="margin:0">건물 안내도나 대피 안내도 사진을 깔고, 건물 외곽선에 맞춘 뒤 그 위에 따라 그리면 쉬워요. 이 컴퓨터에만 저장되고 지도에는 올라가지 않아요.</p>
+        <label class="btn" for="bgFile" style="justify-content:center">사진 고르기</label>
+        <input type="file" id="bgFile" accept="image/*" hidden>
+        <div id="bgCtl" hidden style="display:flex;flex-direction:column;gap:8px">
+          <button class="tool" data-tool="bg" aria-pressed="false" style="height:36px;flex-direction:row;gap:8px">사진 옮기기 <kbd>B</kbd></button>
+          <div class="range">크기<input type="range" id="bgScale" min="10" max="400" step="1"><output id="bgScaleOut"></output></div>
+          <div class="range">회전<input type="range" id="bgRot" min="-180" max="180" step="0.5"><output id="bgRotOut"></output></div>
+          <div class="range">투명도<input type="range" id="bgOp" min="10" max="100" step="1"><output id="bgOpOut"></output></div>
+          <button class="btn" id="bgRemove">사진 빼기</button>
+        </div>
+      </section>
+
+      <section>
+        <h2>지도에 반영하는 방법</h2>
+        <p class="empty" style="margin:0">작업은 이 브라우저에 자동 저장돼요. 다 그렸으면 <b>floorplans.json 내보내기</b>로 파일을 받아 사이트 폴더에 넣고 다시 올리면, 모든 사람이 보는 지도에 반영돼요. <b>지도에서 미리보기</b>는 올리기 전에 이 컴퓨터에서만 확인하는 기능이에요.</p>
+      </section>
+    </aside>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<!-- 영역 합치기(다각형 합집합)에 쓰는 라이브러리 -->
+<script src="https://cdn.jsdelivr.net/npm/polygon-clipping@0.15.7/dist/polygon-clipping.umd.min.js"></script>
+<script>
+// ---------- 데이터 ----------
+// 지도 사이트와 같은 건물 데이터. 좌표는 캠퍼스 중심 기준 미터 (x: 동쪽, y: 북쪽)
+const RAW = [{"name":"산학협력관","en":"","levels":3,"poly":[[208.9,10.2],[252.8,-5.5],[247.3,-20.5],[203.5,-4.8]]},{"name":"에벤에셀관","en":"Ebenezer Hall","levels":4,"poly":[[253.1,-4.7],[293.9,-18.4],[289.2,-32.1],[248.4,-18.5]]},{"name":"비전관","en":"Vision Hall","levels":5,"poly":[[214.1,-32.0],[288.3,-59.7],[279.7,-82.5],[205.5,-54.8]]},{"name":"창조관","en":"Creation Hall","levels":6,"poly":[[199.1,-65.2],[277.2,-90.5],[271.5,-107.6],[193.5,-82.3]]},{"name":"벧엘관","en":"Bethel Hall","levels":6,"poly":[[185.0,-99.4],[265.7,-125.9],[261.2,-139.4],[180.5,-112.9]]},{"name":"로뎀관","en":"Rodem Hall","levels":5,"poly":[[180.5,-134.3],[256.0,-159.2],[250.9,-174.5],[175.4,-149.7]]},{"name":"소프트웨어 라운지","en":"SW Town","levels":5,"poly":[[200.9,-173.2],[167.0,-162.0],[160.5,-181.4],[169.7,-184.4],[172.2,-176.8],[197.0,-184.9]]},{"name":"국제관","en":"International Hall","levels":4,"poly":[[207.9,-174.0],[248.8,-187.1],[238.4,-219.3],[223.7,-214.5],[229.3,-197.1],[203.2,-188.7]]},{"name":"은혜관","en":"Grace Hall","levels":6,"poly":[[155.2,-181.1],[152.0,-191.1],[144.8,-213.4],[161.1,-218.7],[164.1,-209.4],[209.9,-224.0],[215.2,-207.6],[169.4,-192.9],[171.6,-186.3]]},{"name":"복지동","en":"Welfare Building","levels":3,"poly":[[102.1,-110.7],[154.6,-128.8],[149.5,-145.5],[139.1,-141.7],[139.1,-135.3],[113.6,-129.4],[104.3,-150.9],[90.9,-147.7]]},{"name":"학생회관","en":"Student Union","levels":2,"poly":[[85.6,-105.8],[72.6,-151.3],[58.6,-147.5],[49.0,-144.4],[54.3,-125.4],[15.9,-113.9],[11.2,-131.9],[3.6,-129.8],[-13.3,-124.0],[-0.8,-81.4],[23.4,-88.1],[35.9,-81.9],[54.2,-85.7],[64.4,-99.6]]},{"name":"현동홀","en":"Hyundong Hall","levels":5,"poly":[[-63.7,104.8],[-69.2,87.5],[4.6,64.5],[-8.6,22.8],[-0.2,20.1],[9.9,17.0],[28.6,76.0]]},{"name":"느헤미야홀","en":"Nehemiah Hall","levels":5,"poly":[[-114.6,96.6],[-129.9,49.5],[-204.4,73.4],[-210.5,54.7],[-118.9,25.3],[-97.5,91.2]]},{"name":"뉴턴홀","en":"Newton Hall","levels":5,"poly":[[-135.9,-6.6],[-223.5,23.6],[-224.3,26.0],[-225.8,27.4],[-228.6,28.5],[-231.2,28.5],[-234.7,26.6],[-236.5,23.4],[-236.4,19.7],[-235.5,17.8],[-233.9,16.2],[-231.9,15.1],[-229.8,15.2],[-212.8,2.3],[-139.8,-21.2]]},{"name":"올네이션스홀","en":"All Nations Hall","levels":5,"poly":[[-229.8,15.2],[-257.3,-55.5],[-259.7,-54.6],[-263.7,-68.4],[-261.7,-69.4],[-264.1,-75.8],[-240.4,-85.8],[-236.6,-74.4],[-227.7,-70.2],[-234.4,-59.9],[-212.8,2.3]]},{"name":"오석관","en":"Oseok Hall","levels":5,"poly":[[-168.3,-36.4],[-180.8,-31.7],[-192.0,-63.8],[-179.9,-68.0],[-190.6,-98.7],[-168.7,-106.3],[-141.6,-29.1],[-155.0,-24.5],[-163.4,-21.7]]},{"name":"GGDC","en":"","levels":3,"poly":[[-291.2,-10.1],[-275.6,-14.9],[-283.8,-41.6],[-299.4,-36.8]]},{"name":"창업보육센터","en":"Startup Incubation Center","levels":3,"poly":[[-264.1,18.4],[-272.3,-9.0],[-289.4,-3.9],[-286.1,7.1],[-296.7,10.3],[-291.7,27.1],[-296.4,28.5],[-290.8,47.0],[-277.7,43.1],[-283.4,24.1]]},{"name":"감사관","en":"Gamsa Hall","levels":3,"poly":[[-274.6,65.9],[-281.4,45.9],[-267.1,41.0],[-260.2,61.0]]},{"name":"비전홀","en":"Vision Hall (HGS)","levels":3,"poly":[[-261.0,117.5],[-274.8,78.9],[-259.6,73.5],[-245.7,112.0]]},{"name":"언어교육원","en":"Global Language Center","levels":5,"poly":[[39.5,147.3],[44.8,164.4],[79.3,153.9],[74.0,136.7]]},{"name":"효암채플","en":"Hyoam Chapel","levels":3,"poly":[[177.3,124.6],[171.5,107.2],[133.0,120.1],[138.9,137.5]]},{"name":"효암채플 별관","en":"Hyoam Chapel Annex","levels":3,"poly":[[106.8,144.6],[102.6,131.2],[124.1,124.6],[128.3,138.0]]},{"name":"포용관","en":"Poyong Hall","levels":3,"poly":[[169.7,-19.4],[154.5,-15.6],[149.2,-35.7],[157.4,-37.6],[160.5,-24.4],[168.0,-25.9]]},{"name":"하용조관","en":"Hayongjo Hall","levels":10,"poly":[[130.5,-194.7],[74.7,-177.1],[80.7,-158.2],[136.5,-175.8]]},{"name":"갈대상자관","en":"Galdaesangja Hall","levels":5,"poly":[[-492.6,-21.5],[-481.3,-33.0],[-482.7,-35.6],[-480.1,-38.0],[-477.2,-36.0],[-464.8,-49.9],[-467.3,-53.2],[-465.8,-54.7],[-463.5,-52.8],[-451.9,-63.3],[-454.7,-66.7],[-452.0,-68.9],[-450.0,-66.9],[-438.0,-80.4],[-447.3,-92.5],[-460.3,-80.1],[-461.8,-82.1],[-467.2,-76.8],[-464.7,-74.0],[-474.3,-63.5],[-472.4,-62.0],[-474.1,-59.7],[-475.5,-61.4],[-488.6,-48.7],[-489.5,-50.4],[-495.1,-45.7],[-492.9,-44.0],[-504.4,-33.0]]},{"name":"김영길 그레이스스쿨","en":"Kim Young-gil Grace School","levels":5,"poly":[[-580.2,-66.6],[-637.3,-115.9],[-632.6,-121.5],[-635.7,-123.3],[-639.6,-119.5],[-645.6,-124.4],[-636.3,-135.6],[-629.8,-130.2],[-633.5,-125.1],[-629.9,-121.3],[-623.9,-125.1],[-619.9,-123.2],[-611.7,-134.8],[-626.2,-146.6],[-609.4,-166.5],[-576.8,-138.8],[-582.3,-132.1],[-580.8,-130.4],[-600.7,-104.8],[-570.0,-78.8]]},{"name":"코너스톤홀","en":"Cornerstone Hall","levels":4,"poly":[[-220.5,-60],[-189.5,-70.4],[-198,-94.8],[-228,-84.5]]},{"name":"하늘소리","en":"Haneulsori","levels":1,"poly":[[130,-59.5],[139,-59.5],[139,-68.5],[149,-68.5],[149,-79],[137.5,-79],[137.5,-69.5],[130,-69.5]]},{"name":"미션홀","en":"Mission Hall","levels":3,"poly":[[-280,125.5],[-266.7,119.5],[-274,96],[-287,102]]},{"name":"IFH9","en":"","levels":5,"poly":[[-83,171],[-51.5,167],[-53,153.7],[-85.7,157.8]]},{"name":"믿음관","en":"Mideum Hall","levels":2,"poly":[[-117.3,187.1],[-90.6,176.7],[-94.8,166.1],[-121.5,176.5]]},{"name":"IFH4","en":"","levels":2,"poly":[[-200.5,204.6],[-186.5,196.3],[-180.3,206.5],[-194.3,214.8]]},{"name":"IFH5","en":"","levels":2,"poly":[[-185.8,195.9],[-170.5,186.7],[-164.3,196.9],[-179.7,206.1]]},{"name":"IFH6","en":"","levels":2,"poly":[[-169.8,186.3],[-155.1,177.6],[-149.0,187.8],[-163.7,196.5]]},{"name":"IFH7","en":"","levels":2,"poly":[[-154.5,177.2],[-132.3,164.0],[-126.2,174.2],[-148.3,187.4]]},{"name":"사랑관","en":"Sarang Hall","levels":2,"poly":[[-188,176],[-162.3,165.3],[-167.3,157],[-190.7,168.7]]},{"name":"IFH1","en":"","levels":6,"poly":[[-275.8,211.5],[-219,221],[-217.3,208.5],[-274.5,200.5]]},{"name":"제네시스랩","en":"Genesis Lab","levels":6,"poly":[[-360.3,-172.2],[-333,-181.7],[-328.9,-174.4],[-304.8,-184.7],[-314.7,-211],[-337,-205.7],[-349.4,-223.9],[-379.4,-205.7]]}];
+const STORE = 'hgu-floorplans', BG_STORE = 'hgu-floorplans-bg';
+const $ = id => document.getElementById(id);
+
+// 지도와 같은 규칙으로 건물 키를 만듦 (같은 이름이 둘이면 "이름#2")
+const BUILDINGS = (() => {
+  const count = {};
+  return RAW.map(b => {
+    const n = b.name || '이름 없는 건물';
+    count[n] = (count[n] || 0) + 1;
+    return { ...b, key: count[n] > 1 ? `${n}#${count[n]}` : n, label: count[n] > 1 ? `${n} (${count[n]})` : n };
+  });
+})();
+const byKey = Object.fromEntries(BUILDINGS.map(b => [b.key, b]));
+
+const CATS = [
+  ['class', '강의실', '#3a86c8'], ['lab', '실습실·연구실', '#7a5cc0'], ['office', '사무실', '#5b8c80'],
+  ['food', '식당·카페', '#d0812c'], ['store', '편의시설', '#c29b1e'], ['rest', '화장실', '#2a9d8f'],
+  ['stair', '계단', '#8a8f98'], ['elev', '엘리베이터', '#6c7580'], ['door', '출입구', '#d9573f'], ['exit', '비상구', '#2e9e5b'],
+  ['read', '도서관·열람실', '#4c7a3f'],
+  ['water', '정수기', '#3aa0d8'], ['vend', '자판기', '#b8742a'], ['etc', '기타', '#94a39d'],
+];
+const CAT = Object.fromEntries(CATS.map(([id, label, color]) => [id, { label, color }]));
+// 시설 아이콘 (12×12 칸, 흰 선/면으로 원 안에 그림). 지도 사이트와 같은 모양
+const ICONS = {
+  stair: { d: 'M1.5 10.5h2.5V8h2.5V5.5H9V3h1.5', stroke: true },
+  elev:  { d: 'M3.6 5.2L6 2.2l2.4 3zM3.6 6.8L6 9.8l2.4-3z' },
+  rest:  { d: 'M6 1.6a1.15 1.15 0 1 1 0 2.3a1.15 1.15 0 1 1 0-2.3zM4.1 5h3.8l-.5 3.1h-.8V11H5.4V8.1h-.8z' },
+  door:  { d: 'M2 1.5h5v9H2zM7 6h3.5M9 4.4L10.6 6 9 7.6', stroke: true },
+  exit:  { d: 'M1.5 1.5h4.5v9H1.5zM6 6h4.5M9 4.4L10.6 6 9 7.6', stroke: true },
+  water: { d: 'M6 1.6c2 2.6 3 4.2 3 5.6a3 3 0 0 1-6 0c0-1.4 1-3 3-5.6z', stroke: true },
+  vend:  { d: 'M2.6 1.5h6.8v9H2.6zM4 3h4v3H4zM4 8h2', stroke: true },
+};
+// 빠르게 놓는 시설: [버튼 이름, 종류, 기본 이름, 모든 층에 놓기 기본값]
+const STAMPS = [
+  ['계단', 'stair', '계단', true], ['엘리베이터', 'elev', '엘리베이터', true],
+  ['남자 화장실', 'rest', '남자 화장실', false], ['여자 화장실', 'rest', '여자 화장실', false],
+  ['출입구', 'door', '출입구', false], ['비상구', 'exit', '비상구', false],
+  ['정수기', 'water', '정수기', false], ['자판기', 'vend', '자판기', false],
+];
+let stamp = null;
+const floorName = l => (l > 0 ? `${l}층` : `지하 ${-l}층`);
+
+// ---------- 저장 ----------
+let plans = { version: 1, buildings: {} };
+let bgs = {};                     // 배경 사진: { "건물|층": {src, u, v, w, rot, op} }
+let savedAt = null;
+function save() {
+  plans.updated = new Date().toISOString();
+  try { localStorage.setItem(STORE, JSON.stringify(plans)); savedAt = new Date(); }
+  catch { toast('브라우저 저장 공간이 부족해 자동 저장하지 못했어요. 파일로 내보내 두세요.'); }
+  showStatus();
+}
+function saveBg() {
+  try { localStorage.setItem(BG_STORE, JSON.stringify(bgs)); }
+  catch { toast('배경 사진이 커서 이 컴퓨터에 저장하지 못했어요. 창을 닫기 전까지만 남아요.'); }
+}
+function showStatus() {
+  const n = Object.values(plans.buildings).reduce((a, b) => a + Object.values(b.floors).reduce((s, f) => s + f.length, 0), 0);
+  $('status').textContent = savedAt
+    ? `자동 저장됨 · ${savedAt.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })} · 공간 ${n}개`
+    : `공간 ${n}개`;
+}
+let toastT = 0;
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), 3500); }
+
+// 되돌리기: 바꾸기 직전 상태를 쌓아 둠
+const undoStack = [], redoStack = [];
+function snapshot() { undoStack.push(JSON.stringify(plans)); if (undoStack.length > 80) undoStack.shift(); redoStack.length = 0; }
+function undo() { if (!undoStack.length) return; redoStack.push(JSON.stringify(plans)); plans = JSON.parse(undoStack.pop()); sel = null; save(); render(); }
+function redo() { if (!redoStack.length) return; undoStack.push(JSON.stringify(plans)); plans = JSON.parse(redoStack.pop()); sel = null; save(); render(); }
+
+// ---------- 현재 건물·층 ----------
+let B = null, level = 1, sel = null, tool = 'select';
+let frame = null;                 // 건물 기준 좌표계: 중심 c, 긴 변 각도 th
+function planOf(key, create) {
+  if (!plans.buildings[key] && create) plans.buildings[key] = { name: byKey[key].name || '', floors: {} };
+  return plans.buildings[key];
+}
+function itemsOf(create) {
+  const p = planOf(B.key, create);
+  if (!p) return [];
+  if (!p.floors[level] && create) p.floors[level] = [];
+  return p.floors[level] || [];
+}
+function levelsOf(b) {
+  const set = new Set();
+  for (let i = 1; i <= b.levels; i++) set.add(i);
+  const p = plans.buildings[b.key];
+  if (p) Object.keys(p.floors).forEach(k => set.add(+k));
+  return [...set].sort((a, c) => a - c);
+}
+
+function makeFrame(b) {
+  const p = b.poly;
+  let best = null;
+  p.forEach((a, i) => {
+    const c = p[(i + 1) % p.length];
+    const len = Math.hypot(c[0] - a[0], c[1] - a[1]);
+    if (!best || len > best.len) best = { len, th: Math.atan2(c[1] - a[1], c[0] - a[0]) };
+  });
+  let th = best.th;
+  if (th > Math.PI / 2) th -= Math.PI; if (th < -Math.PI / 2) th += Math.PI;   // 글자가 뒤집히지 않게
+  const cx = p.reduce((s, q) => s + q[0], 0) / p.length, cy = p.reduce((s, q) => s + q[1], 0) / p.length;
+  return { cx, cy, th, cos: Math.cos(th), sin: Math.sin(th) };
+}
+// 지도 좌표(x,y) ↔ 도면 좌표(u: 긴 변 방향, v: 위쪽)
+const toLocal = ([x, y]) => { const dx = x - frame.cx, dy = y - frame.cy; return [dx * frame.cos + dy * frame.sin, -dx * frame.sin + dy * frame.cos]; };
+const toWorld = ([u, v]) => [frame.cx + u * frame.cos - v * frame.sin, frame.cy + u * frame.sin + v * frame.cos];
+const r2 = v => Math.round(v * 100) / 100;
+
+// ---------- 화면 (SVG, 단위: 미터. 화면 y는 아래로, 도면 v는 위로) ----------
+const svg = $('svg');
+let vb = { x: -30, y: -20, w: 60, h: 40 };
+function setVB() { svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`); drawScale(); }
+function pxPerM() { return svg.clientWidth / vb.w; }
+function fit() {
+  const L = B.poly.map(toLocal);
+  const us = L.map(p => p[0]), vs = L.map(p => -p[1]);
+  const x0 = Math.min(...us), x1 = Math.max(...us), y0 = Math.min(...vs), y1 = Math.max(...vs);
+  const pad = Math.max(x1 - x0, y1 - y0) * 0.12 + 4;
+  const W = svg.clientWidth || 800, H = svg.clientHeight || 600;
+  let w = x1 - x0 + pad * 2, h = y1 - y0 + pad * 2;
+  if (w / h > W / H) h = w * H / W; else w = h * W / H;
+  vb = { x: (x0 + x1) / 2 - w / 2, y: (y0 + y1) / 2 - h / 2, w, h };
+  setVB(); render();
+}
+function svgPt(e) {
+  const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+  const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+  return [p.x, -p.y];               // 도면 좌표 (u, v)
+}
+const snapV = v => ($('snap').checked ? Math.round(v * 2) / 2 : r2(v));
+function drawScale() {
+  const ppm = pxPerM();
+  const nice = [1, 2, 5, 10, 20, 50].find(m => m * ppm >= 50) || 50;
+  $('scaleBar').style.width = `${nice * ppm}px`;
+  $('scaleText').textContent = `${nice} m`;
+}
+
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs = {}, parent) {
+  const n = document.createElementNS(NS, tag);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(n);
+  return n;
+}
+function roomRect(it) {           // 도면 좌표에서의 직사각형
+  const L = it.pts.map(toLocal);
+  const us = L.map(p => p[0]), vs = L.map(p => p[1]);
+  return { u0: Math.min(...us), u1: Math.max(...us), v0: Math.min(...vs), v1: Math.max(...vs) };
+}
+function rectPts(u0, v0, u1, v1) {
+  return [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].map(p => toWorld(p).map(r2));
+}
+// 도면 좌표에서 꼭짓점 4개가 모두 가로·세로로만 이어지면 "네모" (모서리를 끌면 네모를 유지한 채 크기만 바뀜)
+function isRect(it) {
+  if (it.pts.length !== 4 || it.holes?.length) return false;
+  const L = it.pts.map(toLocal);
+  return L.every((a, i) => { const b = L[(i + 1) % 4]; return Math.abs(a[0] - b[0]) < 0.02 || Math.abs(a[1] - b[1]) < 0.02; });
+}
+const ringArea = L => L.reduce((s, [x1, y1], i) => { const [x2, y2] = L[(i + 1) % L.length]; return s + x1 * y2 - x2 * y1; }, 0) / 2;
+function roomArea(it) {
+  return Math.abs(ringArea(it.pts)) - (it.holes || []).reduce((s, h) => s + Math.abs(ringArea(h)), 0);
+}
+function ringCentroid(L) {                         // 넓이 가중 무게중심 (이름표 위치)
+  let a = 0, cx = 0, cy = 0;
+  L.forEach(([x1, y1], i) => { const [x2, y2] = L[(i + 1) % L.length], f = x1 * y2 - x2 * y1; a += f; cx += (x1 + x2) * f; cy += (y1 + y2) * f; });
+  return Math.abs(a) < 1e-9 ? L[0] : [cx / (3 * a), cy / (3 * a)];
+}
+const ringD = L => 'M' + L.map(([u, v]) => `${u},${-v}`).join('L') + 'Z';
+// 한 줄 위에 있는 꼭짓점은 지움 (합친 뒤 깔끔하게)
+function simplifyRing(R) {
+  const out = [];
+  for (let i = 0; i < R.length; i++) {
+    const a = R[(i - 1 + R.length) % R.length], b = R[i], c = R[(i + 1) % R.length];
+    if (Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) > 0.01) out.push(b);
+  }
+  return out;
+}
+
+function render() {
+  if (!B) return;
+  svg.replaceChildren();
+  const css = getComputedStyle(document.documentElement);
+  const ppm = pxPerM(), fs = 12 / ppm, sw = 1 / ppm;
+  // 격자 (1m, 5m)
+  const g = el('g', {}, svg);
+  const gx0 = Math.floor(vb.x), gx1 = Math.ceil(vb.x + vb.w), gy0 = Math.floor(vb.y), gy1 = Math.ceil(vb.y + vb.h);
+  // 크게 확대하면 1m 간격, 멀리서는 5m 간격만
+  const step = ppm > 8 ? 1 : 5;
+  const sx0 = Math.floor(gx0 / step) * step, sy0 = Math.floor(gy0 / step) * step;
+  for (let x = sx0; x <= gx1; x += step) el('line', { x1: x, y1: gy0, x2: x, y2: gy1, stroke: x % 5 ? 'var(--grid)' : 'var(--grid-strong)', 'stroke-width': sw }, g);
+  for (let y = sy0; y <= gy1; y += step) el('line', { x1: gx0, y1: y, x2: gx1, y2: y, stroke: y % 5 ? 'var(--grid)' : 'var(--grid-strong)', 'stroke-width': sw }, g);
+  // 배경 사진
+  const bg = bgs[`${B.key}|${level}`];
+  if (bg) {
+    const img = el('image', { href: bg.src, x: bg.u - bg.w / 2, y: -bg.v - bg.h / 2, width: bg.w, height: bg.h, opacity: bg.op,
+      transform: `rotate(${bg.rot} ${bg.u} ${-bg.v})`, preserveAspectRatio: 'none' }, svg);
+    img.style.pointerEvents = 'none';
+  }
+  // 건물 외곽선
+  const L = B.poly.map(toLocal);
+  el('polygon', { points: L.map(([u, v]) => `${u},${-v}`).join(' '), fill: 'var(--panel)', 'fill-opacity': bg ? 0.15 : 0.6,
+    stroke: 'var(--outline)', 'stroke-width': 2.5 * sw, 'stroke-linejoin': 'round' }, svg);
+  // 공간
+  const items = itemsOf(false);
+  const layer = el('g', {}, svg);
+  for (const it of items) {
+    const c = CAT[it.cat] || CAT.etc, isSel = sel === it.id || multi.has(it.id);
+    if (it.kind === 'room') {
+      const L = it.pts.map(toLocal);
+      const d = ringD(L) + (it.holes || []).map(h => ringD(h.map(toLocal))).join('');
+      const shape = el('path', { d, 'fill-rule': 'evenodd', fill: c.color, 'fill-opacity': isSel ? 0.4 : 0.25,
+        stroke: multi.has(it.id) ? 'var(--accent)' : c.color, 'stroke-width': (isSel ? 2.5 : 1.5) * sw, 'stroke-linejoin': 'round',
+        'stroke-dasharray': multi.has(it.id) ? `${5 * sw} ${3 * sw}` : 'none', 'data-id': it.id }, layer);
+      shape.style.cursor = tool === 'select' ? 'move' : '';
+      const [lu, lv] = ringCentroid(L);
+      const t = el('text', { x: lu, y: -lv, 'font-size': fs, 'text-anchor': 'middle', 'dominant-baseline': 'central',
+        fill: 'var(--fg)', 'font-weight': 600, 'pointer-events': 'none' }, layer);
+      t.textContent = it.name || '(이름 없음)';
+      // 하나만 골랐을 때 꼭짓점 손잡이 (네모는 크기 조절, 다각형은 점 하나씩 이동)
+      if (sel === it.id && multi.size < 2) {
+        const rect = isRect(it), hs = 9 / ppm;
+        const [cu, cv] = ringCentroid(L);
+        L.forEach(([hu, hv], i) => {
+          const hnd = rect
+            ? el('rect', { x: hu - hs / 2, y: -hv - hs / 2, width: hs, height: hs, fill: 'var(--panel)', stroke: 'var(--accent)', 'stroke-width': 1.5 * sw, 'data-id': it.id, 'data-handle': i }, layer)
+            : el('circle', { cx: hu, cy: -hv, r: hs / 2, fill: 'var(--panel)', stroke: 'var(--accent)', 'stroke-width': 1.5 * sw, 'data-id': it.id, 'data-handle': i }, layer);
+          hnd.style.cursor = rect ? ((hu < cu) === (hv < cv) ? 'nesw-resize' : 'nwse-resize') : 'grab';
+        });
+      }
+    } else {
+      const [u, v] = toLocal(it.at);
+      const ic = ICONS[it.cat], rad = (ic ? 10 : 6) + (isSel ? 1.5 : 0);
+      const dot = el('circle', { cx: u, cy: -v, r: rad / ppm, fill: c.color, stroke: isSel ? 'var(--accent)' : 'var(--panel)', 'stroke-width': (isSel ? 3 : 2) * sw, 'data-id': it.id }, layer);
+      dot.style.cursor = tool === 'select' ? 'move' : '';
+      if (ic) {                                   // 원 안에 시설 아이콘
+        const k = 14 / ppm / 12;
+        const g2 = el('g', { transform: `translate(${u - 6 * k} ${-v - 6 * k}) scale(${k})`, 'pointer-events': 'none' }, layer);
+        el('path', ic.stroke ? { d: ic.d, fill: 'none', stroke: '#fff', 'stroke-width': 1.4, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }
+          : { d: ic.d, fill: '#fff' }, g2);
+      }
+      const t = el('text', { x: u + (rad + 4) / ppm, y: -v, 'font-size': fs * 0.95, 'dominant-baseline': 'central', fill: 'var(--fg)',
+        'font-weight': isSel ? 700 : 500, 'pointer-events': 'none', stroke: 'var(--paper)', 'stroke-width': 3 * sw, 'paint-order': 'stroke' }, layer);
+      t.textContent = it.name || c.label;
+    }
+  }
+  // 그리는 중인 방
+  if (drag?.type === 'draw') {
+    const { a, b } = drag;
+    el('rect', { x: Math.min(a[0], b[0]), y: -Math.max(a[1], b[1]), width: Math.abs(b[0] - a[0]), height: Math.abs(b[1] - a[1]),
+      fill: 'var(--accent)', 'fill-opacity': 0.15, stroke: 'var(--accent)', 'stroke-width': 1.5 * sw, 'stroke-dasharray': `${4 * sw} ${3 * sw}` }, svg);
+    const t = el('text', { x: Math.max(a[0], b[0]) + 6 / ppm, y: -Math.min(a[1], b[1]), 'font-size': fs * 0.9, fill: 'var(--muted)' }, svg);
+    t.textContent = `${Math.abs(b[0] - a[0]).toFixed(1)} × ${Math.abs(b[1] - a[1]).toFixed(1)} m`;
+  }
+  // 그리는 중인 다각형: 찍은 점들 + 마우스까지 이어지는 선. 첫 점을 누르면 닫힘
+  if (poly) {
+    const pts = hoverPt ? [...poly, hoverPt] : poly;
+    el('polyline', { points: pts.map(([u, v]) => `${u},${-v}`).join(' '), fill: 'var(--accent)', 'fill-opacity': 0.12,
+      stroke: 'var(--accent)', 'stroke-width': 1.5 * sw, 'stroke-dasharray': `${4 * sw} ${3 * sw}`, 'stroke-linejoin': 'round' }, svg);
+    poly.forEach(([u, v], i) => el('circle', { cx: u, cy: -v, r: (i === 0 && poly.length >= 3 ? 7 : 4) / ppm,
+      fill: i === 0 && poly.length >= 3 ? 'var(--accent)' : 'var(--panel)', stroke: 'var(--accent)', 'stroke-width': 1.5 * sw }, svg));
+    if (hoverPt && poly.length) {
+      const [pu, pv] = poly[poly.length - 1];
+      const t = el('text', { x: hoverPt[0] + 8 / ppm, y: -hoverPt[1] - 8 / ppm, 'font-size': fs * 0.9, fill: 'var(--muted)' }, svg);
+      t.textContent = `${Math.hypot(hoverPt[0] - pu, hoverPt[1] - pv).toFixed(1)} m`;
+    }
+  }
+  // 도면이 건물 긴 변 기준으로 돌아가 있으므로 북쪽 표시도 그만큼 돌림
+  $('northG').setAttribute('transform', `rotate(${(frame.th * 180 / Math.PI).toFixed(1)} 15 15)`);
+  renderSide();
+}
+
+// ---------- 왼쪽·오른쪽 패널 ----------
+function renderSide() {
+  // 층 버튼
+  const fl = $('floors');
+  fl.replaceChildren();
+  const p = plans.buildings[B.key];
+  for (const l of levelsOf(B)) {
+    const b = document.createElement('button');
+    b.className = 'chip'; b.setAttribute('aria-pressed', l === level);
+    b.textContent = floorName(l);
+    const n = p?.floors[l]?.length;
+    if (n) { const s = document.createElement('span'); s.className = 'n'; s.textContent = n; b.appendChild(s); }
+    b.onclick = () => { level = l; sel = null; multi.clear(); poly = null; render(); };
+    fl.appendChild(b);
+  }
+  const lv = levelsOf(B);
+  for (const [txt, l] of [['+ 위층', Math.max(...lv) + 1], ['+ 지하층', Math.min(0, ...lv) - 1 || -1]]) {
+    const b = document.createElement('button');
+    b.className = 'chip add'; b.textContent = txt;
+    b.onclick = () => { snapshot(); planOf(B.key, true).floors[l] ||= []; level = l; sel = null; save(); render(); };
+    fl.appendChild(b);
+  }
+  // 목록
+  $('listTitle').textContent = `${floorName(level)} 공간`;
+  const list = $('items');
+  list.replaceChildren();
+  const items = itemsOf(false);
+  if (!items.length) {
+    const e = document.createElement('p'); e.className = 'empty'; e.style.margin = '0';
+    e.textContent = '아직 없어요. 오른쪽 도구에서 "네모 그리기"나 "다각형 그리기"로 영역을 만들거나, "시설 놓기"로 계단·화장실 같은 위치를 찍어 보세요.';
+    list.appendChild(e);
+  }
+  for (const it of [...items].sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ko', { numeric: true }))) {
+    const c = CAT[it.cat] || CAT.etc;
+    const row = document.createElement('button');
+    row.className = 'row-item'; row.setAttribute('aria-selected', sel === it.id || multi.has(it.id));
+    const sw = document.createElement('span'); sw.className = 'sw' + (it.kind === 'point' ? ' pt' : ''); sw.style.background = c.color;
+    const nm = document.createElement('span'); nm.textContent = it.name || '(이름 없음)';
+    const sm = document.createElement('small'); sm.textContent = c.label;
+    row.append(sw, nm, sm);
+    row.onclick = e => {
+      if (e.shiftKey) { toggleMulti(it.id); return; }
+      multi.clear(); sel = it.id; render(); $('pName').focus();
+    };
+    list.appendChild(row);
+  }
+  // 건물 정보
+  $('bMeta').textContent = `${B.en ? B.en + ' · ' : ''}지상 ${B.levels}층(지도 기준) · 외곽선 ${B.poly.length}각형`;
+  // 여러 개 골랐을 때: 합치기 / 모두 삭제
+  const picked = items.filter(i => multi.has(i.id));
+  $('multi').hidden = picked.length < 2;
+  if (picked.length >= 2) {
+    const rooms = picked.filter(i => i.kind === 'room');
+    $('multiTitle').textContent = `${picked.length}개 선택됨`;
+    $('mergeBtn').disabled = rooms.length < 2 || rooms.length !== picked.length;
+    $('multiNote').textContent = rooms.length === picked.length
+      ? '서로 맞닿거나 겹치는 영역을 하나로 합쳐요. 이름과 종류는 처음 고른 영역의 것을 써요. Shift+클릭으로 더 고르거나 뺄 수 있어요.'
+      : '합치기는 영역(방)끼리만 할 수 있어요. 지점은 Shift+클릭으로 빼 주세요.';
+    $('mDelAsk').hidden = true; $('mDel').hidden = false;
+  }
+  // 속성
+  const it = picked.length < 2 ? items.find(i => i.id === sel) : null;
+  $('props').hidden = !it;
+  if (it) {
+    $('propTitle').textContent = it.kind === 'room' ? '선택한 영역' : '선택한 지점';
+    if (document.activeElement !== $('pName')) $('pName').value = it.name || '';
+    $('pCat').value = it.cat || 'etc';
+    if (document.activeElement !== $('pNote')) $('pNote').value = it.note || '';
+    if (it.kind === 'room' && isRect(it)) { const r = roomRect(it); $('pSize').textContent = `가로 ${(r.u1 - r.u0).toFixed(1)}m × 세로 ${(r.v1 - r.v0).toFixed(1)}m · 약 ${Math.round(roomArea(it))}㎡`; }
+    else if (it.kind === 'room') $('pSize').textContent = `약 ${Math.round(roomArea(it))}㎡ · 꼭짓점 ${it.pts.length}개 · 변을 더블클릭하면 점 추가, Alt+클릭하면 점 삭제`;
+    else $('pSize').textContent = '';
+    $('pDelAsk').hidden = true; $('pDel').hidden = false;
+  }
+  // 배경 사진 조절
+  const bg = bgs[`${B.key}|${level}`];
+  $('bgCtl').hidden = !bg;
+  if (bg) {
+    $('bgScale').value = Math.round(bg.w / bg.baseW * 100); $('bgScaleOut').textContent = $('bgScale').value + '%';
+    $('bgRot').value = bg.rot; $('bgRotOut').textContent = bg.rot + '°';
+    $('bgOp').value = Math.round(bg.op * 100); $('bgOpOut').textContent = $('bgOp').value + '%';
+  }
+  const mapUrl = (location.pathname.startsWith('/editor') && !/^(localhost|127\.)/.test(location.hostname) ? 'index.html' : 'handong-map.html')
+    + `?preview=1&b=${encodeURIComponent(B.key)}&f=${level}`;
+  $('toMap').href = mapUrl;
+  showStatus();
+}
+
+// ---------- 도구 ----------
+const HINTS = {
+  select: '공간을 눌러 고르고 끌어서 옮겨요. 꼭짓점을 끌면 모양이 바뀌어요. Shift+클릭으로 여러 개 골라 합칠 수 있어요. 빈 곳 끌기: 도면 이동 · Delete: 삭제 · Ctrl+Z: 되돌리기',
+  room: '도면 위를 끌어서 네모난 영역을 그려요. 다 그리면 오른쪽에서 이름과 종류를 정해요.',
+  poly: '꼭짓점을 차례로 눌러 영역을 그려요. 첫 점을 다시 누르거나 더블클릭·Enter로 마무리 · Backspace: 마지막 점 취소 · Esc: 그만두기',
+  point: '출입구, 화장실, 엘리베이터처럼 위치만 필요한 곳을 눌러서 찍어요.',
+  bg: '배경 사진을 끌어서 건물 외곽선에 맞춰요. 크기와 회전은 오른쪽에서 조절해요.',
+};
+function setTool(t) {
+  if (t === 'bg' && !bgs[`${B.key}|${level}`]) return;
+  tool = t;
+  if (t !== 'stamp') stamp = null;
+  if (t !== 'poly') { poly = null; hoverPt = null; }
+  document.querySelectorAll('[data-tool]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tool === t));
+  document.querySelectorAll('.stamp').forEach((b, i) => b.setAttribute('aria-pressed', t === 'stamp' && STAMPS[i] === stamp));
+  svg.className.baseVal = 't-' + (t === 'stamp' ? 'point' : t);
+  $('hint').textContent = t === 'stamp' ? `도면을 눌러 "${stamp[0]}"을(를) 놓아요. 여러 개 놓을 수 있고, 끝나면 Esc.` : HINTS[t];
+  render();
+}
+// 시설 버튼
+for (const s of STAMPS) {
+  const b = document.createElement('button');
+  b.className = 'stamp'; b.setAttribute('aria-pressed', 'false');
+  const i = document.createElement('i'); i.style.background = CAT[s[1]].color;
+  const ic = ICONS[s[1]];
+  i.innerHTML = `<svg viewBox="0 0 12 12"><path d="${ic.d}" ${ic.stroke ? 'fill="none" stroke="#fff" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"' : 'fill="#fff"'}/></svg>`;
+  const t = document.createElement('span'); t.textContent = s[0];
+  b.append(i, t);
+  b.onclick = () => { stamp = s; $('allFloors').checked = s[3]; setTool('stamp'); };
+  $('stamps').appendChild(b);
+}
+document.querySelectorAll('[data-tool]').forEach(b => (b.onclick = () => setTool(b.dataset.tool)));
+
+const newId = () => Math.random().toString(36).slice(2, 9);
+let drag = null;
+let multi = new Set();            // Shift+클릭으로 함께 고른 공간들
+let poly = null, hoverPt = null;  // 그리는 중인 다각형의 점들(도면 좌표)
+function toggleMulti(id) {
+  if (!multi.size && sel && sel !== id) multi.add(sel);   // 이미 하나 골라 둔 것도 함께
+  multi.has(id) ? multi.delete(id) : multi.add(id);
+  sel = multi.size ? [...multi][0] : null;
+  if (multi.size === 1) { sel = [...multi][0]; multi.clear(); }
+  render();
+}
+function finishPoly() {
+  if (!poly) return;
+  // 더블클릭으로 같은 점이 두 번 들어간 경우 정리
+  const pts = poly.filter((p, i) => i === 0 || Math.hypot(p[0] - poly[i - 1][0], p[1] - poly[i - 1][1]) > 0.05);
+  if (pts.length > 1 && Math.hypot(pts[0][0] - pts.at(-1)[0], pts[0][1] - pts.at(-1)[1]) < 0.05) pts.pop();
+  if (pts.length < 3) { toast('꼭짓점이 3개 이상 있어야 영역이 돼요.'); return; }
+  if (Math.abs(ringArea(pts)) < 0.25) { toast('영역이 너무 작아요.'); return; }
+  snapshot();
+  const it = { id: newId(), kind: 'room', name: '', cat: 'class', note: '', pts: pts.map(p => toWorld(p).map(r2)) };
+  itemsOf(true).push(it); sel = it.id; multi.clear(); save();
+  poly = null; hoverPt = null;
+  setTool('select'); $('pName').focus();
+}
+svg.addEventListener('pointerdown', e => {
+  if (!B) return;
+  const p = svgPt(e);
+  svg.setPointerCapture(e.pointerId);
+  if (e.button === 1 || (tool === 'select' && !e.target.dataset.id && !e.shiftKey)) {   // 빈 곳: 도면 이동
+    drag = { type: 'pan', sx: e.clientX, sy: e.clientY, vb: { ...vb }, clear: true };
+    return;
+  }
+  if (tool === 'poly') {
+    const q = [snapV(p[0]), snapV(p[1])];
+    // 첫 점 근처를 누르면 닫기
+    if (poly?.length >= 3 && Math.hypot(q[0] - poly[0][0], q[1] - poly[0][1]) * pxPerM() < 10) { finishPoly(); return; }
+    poly = [...(poly || []), q]; hoverPt = q; render();
+    return;
+  }
+  if (tool === 'room') { drag = { type: 'draw', a: [snapV(p[0]), snapV(p[1])], b: [snapV(p[0]), snapV(p[1])] }; return; }
+  if (tool === 'stamp' && stamp) {
+    // 시설 놓기: 같은 자리에 모든 층(설정 시) 한 번에
+    snapshot();
+    const at = toWorld([snapV(p[0]), snapV(p[1])]).map(r2);
+    const lvls = $('allFloors').checked ? levelsOf(B) : [level];
+    const plan = planOf(B.key, true);
+    let mine = null;
+    for (const l of lvls) {
+      plan.floors[l] ||= [];
+      const it = { id: newId(), kind: 'point', name: stamp[2], cat: stamp[1], note: '', at: [...at] };
+      plan.floors[l].push(it);
+      if (l === level) mine = it;
+    }
+    sel = mine?.id ?? null; save(); render();
+    if (lvls.length > 1) toast(`${lvls.length}개 층에 "${stamp[2]}"을(를) 놓았어요.`);
+    return;
+  }
+  if (tool === 'point') {
+    snapshot();
+    const it = { id: newId(), kind: 'point', name: '', cat: 'etc', note: '', at: toWorld([snapV(p[0]), snapV(p[1])]).map(r2) };
+    itemsOf(true).push(it); sel = it.id; save(); setTool('select'); $('pName').focus();
+    return;
+  }
+  if (tool === 'bg') {
+    const bg = bgs[`${B.key}|${level}`];
+    drag = { type: 'bg', p, u: bg.u, v: bg.v };
+    return;
+  }
+  // 선택 도구: 공간 고르기 / 옮기기 / 모양 바꾸기
+  const id = e.target.dataset.id, it = itemsOf(false).find(i => i.id === id);
+  if (!it) return;
+  if (e.shiftKey) { toggleMulti(id); return; }                     // 여러 개 고르기
+  const h = e.target.dataset.handle;
+  if (h !== undefined && e.altKey && it.kind === 'room') {          // Alt+클릭: 꼭짓점 지우기
+    if (it.pts.length <= 3) { toast('꼭짓점이 3개보다 적을 수는 없어요.'); return; }
+    snapshot(); it.pts.splice(+h, 1); save(); render(); return;
+  }
+  if (!multi.has(id)) multi.clear();
+  sel = id;
+  snapshot();
+  if (h !== undefined && isRect(it)) {
+    // 네모: 누른 모서리의 반대편을 고정하고 크기만 바꿈
+    const r = roomRect(it), [hu, hv] = toLocal(it.pts[+h]);
+    const cu = (r.u0 + r.u1) / 2, cv = (r.v0 + r.v1) / 2;
+    drag = { type: 'resize', it, h: (hv < cv ? 's' : 'n') + (hu < cu ? 'w' : 'e'), r, moved: false };
+  } else if (h !== undefined) drag = { type: 'vertex', it, i: +h, moved: false };
+  else drag = { type: 'move', it, p, orig: JSON.parse(JSON.stringify(it)), moved: false,
+    group: multi.has(id) ? itemsOf(false).filter(x => multi.has(x.id)).map(x => [x, JSON.parse(JSON.stringify(x))]) : null };
+  render();
+});
+// 더블클릭: 다각형 마무리 / 영역의 변 위에 꼭짓점 추가
+svg.addEventListener('dblclick', e => {
+  if (tool === 'poly') { finishPoly(); return; }
+  if (tool !== 'select') return;
+  const it = itemsOf(false).find(i => i.id === e.target.dataset.id && i.kind === 'room');
+  if (!it || e.target.dataset.handle !== undefined) return;
+  const p = svgPt(e), q = [snapV(p[0]), snapV(p[1])], L = it.pts.map(toLocal);
+  let best = 0, bd = Infinity;
+  L.forEach((a, i) => {                       // 누른 곳과 가장 가까운 변
+    const b = L[(i + 1) % L.length], dx = b[0] - a[0], dy = b[1] - a[1];
+    const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+    const d = Math.hypot(a[0] + dx * t - p[0], a[1] + dy * t - p[1]);
+    if (d < bd) { bd = d; best = i; }
+  });
+  if (bd * pxPerM() > 14) return;
+  snapshot(); it.pts.splice(best + 1, 0, toWorld(q).map(r2)); sel = it.id; save(); render();
+  toast('꼭짓점을 추가했어요. 끌어서 모양을 바꿀 수 있어요.');
+});
+svg.addEventListener('pointermove', e => {
+  if (tool === 'poly' && poly && !drag) { const p = svgPt(e); hoverPt = [snapV(p[0]), snapV(p[1])]; render(); return; }
+  if (!drag) return;
+  const p = svgPt(e);
+  if (drag.type === 'pan') {
+    if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 4) drag.clear = false;
+    const k = drag.vb.w / svg.clientWidth;
+    vb = { ...drag.vb, x: drag.vb.x - (e.clientX - drag.sx) * k, y: drag.vb.y - (e.clientY - drag.sy) * k };
+    setVB(); render(); return;
+  }
+  if (drag.type === 'draw') { drag.b = [snapV(p[0]), snapV(p[1])]; render(); return; }
+  if (drag.type === 'bg') {
+    const bg = bgs[`${B.key}|${level}`];
+    bg.u = drag.u + (p[0] - drag.p[0]); bg.v = drag.v + (p[1] - drag.p[1]); render(); return;
+  }
+  const du = snapV(p[0] - drag.p?.[0] || 0), dv = snapV(p[1] - drag.p?.[1] || 0);
+  if (drag.type === 'move') {
+    drag.moved = true;
+    const shift = q => { const [u, v] = toLocal(q); return toWorld([u + du, v + dv]).map(r2); };
+    for (const [it, o] of drag.group || [[drag.it, drag.orig]]) {      // 여러 개 골랐으면 함께 옮김
+      if (o.kind === 'room') { it.pts = o.pts.map(shift); if (o.holes) it.holes = o.holes.map(h => h.map(shift)); }
+      else it.at = shift(o.at);
+    }
+    render(); return;
+  }
+  if (drag.type === 'vertex') {
+    drag.moved = true;
+    drag.it.pts[drag.i] = toWorld([snapV(p[0]), snapV(p[1])]).map(r2);
+    render(); return;
+  }
+  if (drag.type === 'resize') {
+    drag.moved = true;
+    let { u0, u1, v0, v1 } = drag.r;
+    const su = snapV(p[0]), sv = snapV(p[1]);
+    if (drag.h.includes('w')) u0 = su; else u1 = su;
+    if (drag.h.includes('s')) v0 = sv; else v1 = sv;
+    if (Math.abs(u1 - u0) >= 0.5 && Math.abs(v1 - v0) >= 0.5)
+      drag.it.pts = rectPts(Math.min(u0, u1), Math.min(v0, v1), Math.max(u0, u1), Math.max(v0, v1));
+    render();
+  }
+});
+svg.addEventListener('pointerup', () => {
+  if (!drag) return;
+  const d = drag; drag = null;
+  if (d.type === 'draw') {
+    const [a, b] = [d.a, d.b];
+    if (Math.abs(b[0] - a[0]) >= 0.5 && Math.abs(b[1] - a[1]) >= 0.5) {
+      snapshot();
+      const it = { id: newId(), kind: 'room', name: '', cat: 'class', note: '',
+        pts: rectPts(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])) };
+      itemsOf(true).push(it); sel = it.id; save();
+      render(); $('pName').focus();
+    } else render();
+    return;
+  }
+  if (d.type === 'bg') { saveBg(); return; }
+  if (d.type === 'pan') { if (d.clear && (sel || multi.size)) { sel = null; multi.clear(); render(); } return; }   // 빈 곳 클릭: 선택 해제
+  if (d.type === 'move' || d.type === 'resize' || d.type === 'vertex') { if (d.moved) save(); else undoStack.pop(); }
+  render();
+});
+// 휠: 커서 위치를 중심으로 확대·축소 (터치패드 핀치 포함)
+svg.addEventListener('wheel', e => {
+  e.preventDefault();
+  const pt = svgPt(e), k = Math.exp(e.deltaY * (e.ctrlKey ? 0.01 : 0.0015));
+  const w = Math.min(Math.max(vb.w * k, 6), 600), f = w / vb.w;
+  const sx = pt[0], sy = -pt[1];
+  vb = { x: sx - (sx - vb.x) * f, y: sy - (sy - vb.y) * f, w, h: vb.h * f };
+  setVB(); render();
+}, { passive: false });
+function zoomBy(k) { const cx = vb.x + vb.w / 2, cy = vb.y + vb.h / 2; vb = { x: cx - vb.w * k / 2, y: cy - vb.h * k / 2, w: vb.w * k, h: vb.h * k }; setVB(); render(); }
+$('zoomIn').onclick = () => zoomBy(0.8); $('zoomOut').onclick = () => zoomBy(1.25); $('zoomFit').onclick = fit;
+new ResizeObserver(() => { if (B) { const W = svg.clientWidth, H = svg.clientHeight; if (W && H) { vb.h = vb.w * H / W; setVB(); render(); } } }).observe(svg);
+
+// 키보드
+window.addEventListener('keydown', e => {
+  const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { if (typing) return; e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { if (typing) return; e.preventDefault(); redo(); return; }
+  if (typing) { if (e.key === 'Escape') document.activeElement.blur(); return; }
+  // 다각형을 그리는 중: Enter 마무리, Backspace 마지막 점 취소, Esc 그만두기
+  if (tool === 'poly' && poly) {
+    if (e.key === 'Enter') { e.preventDefault(); finishPoly(); return; }
+    if (e.key === 'Backspace') { e.preventDefault(); poly.pop(); if (!poly.length) poly = null; render(); return; }
+    if (e.key === 'Escape') { poly = null; hoverPt = null; render(); return; }
+  }
+  const k = e.key.toLowerCase();
+  if (k === 'v' || k === 'ㅍ') setTool('select');
+  if (k === 'r' || k === 'ㄱ') setTool('room');
+  if (k === 'g' || k === 'ㅎ') setTool('poly');
+  if (k === 'p' || k === 'ㅔ') setTool('point');
+  if (k === 'b' || k === 'ㅠ') setTool('bg');
+  if ((e.key === 'Delete' || e.key === 'Backspace') && (sel || multi.size)) { e.preventDefault(); removeSel(); }
+  if (e.key === 'Escape') { sel = null; multi.clear(); if (tool === 'stamp' || tool === 'poly') setTool('select'); else render(); }
+});
+
+// ---------- 속성 편집 ----------
+for (const [id, label] of CATS.map(c => [c[0], c[1]])) { const o = document.createElement('option'); o.value = id; o.textContent = label; $('pCat').appendChild(o); }
+function cur() { return itemsOf(false).find(i => i.id === sel); }
+let typingSnap = false;
+$('pName').addEventListener('focus', () => (typingSnap = false));
+$('pNote').addEventListener('focus', () => (typingSnap = false));
+function editField(field, value) {
+  const it = cur(); if (!it) return;
+  if (!typingSnap) { snapshot(); typingSnap = true; }
+  it[field] = value; save(); render();
+}
+$('pName').addEventListener('input', e => editField('name', e.target.value.slice(0, 60)));
+$('pNote').addEventListener('input', e => editField('note', e.target.value.slice(0, 300)));
+$('pCat').addEventListener('change', e => { typingSnap = false; editField('cat', e.target.value); });
+$('pName').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
+function removeSel() {
+  const items = itemsOf(false), ids = multi.size ? new Set(multi) : new Set([sel]);
+  const before = items.length;
+  if (!items.some(x => ids.has(x.id))) return;
+  snapshot();
+  for (let i = items.length - 1; i >= 0; i--) if (ids.has(items[i].id)) items.splice(i, 1);
+  sel = null; multi.clear(); save(); render();
+  toast(`${before - items.length}개를 지웠어요. Ctrl+Z로 되돌릴 수 있어요.`);
+}
+$('pDel').onclick = () => { $('pDel').hidden = true; $('pDelAsk').hidden = false; };
+$('pDelNo').onclick = () => { $('pDel').hidden = false; $('pDelAsk').hidden = true; };
+$('pDelYes').onclick = removeSel;
+$('mDel').onclick = () => { $('mDel').hidden = true; $('mDelAsk').hidden = false; };
+$('mDelNo').onclick = () => { $('mDel').hidden = false; $('mDelAsk').hidden = true; };
+$('mDelYes').onclick = removeSel;
+
+// ---------- 영역 합치기 ----------
+// 고른 영역들의 합집합을 하나의 영역으로. 떨어져 있으면 합치지 않음. 안쪽에 빈 곳이 생기면 구멍으로 남김
+function mergeSelected() {
+  const items = itemsOf(false);
+  const rooms = items.filter(i => multi.has(i.id) && i.kind === 'room');
+  if (rooms.length < 2) return;
+  if (typeof polygonClipping === 'undefined') { toast('합치기 기능을 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요.'); return; }
+  // 저장된 좌표는 회전·반올림을 거쳐 맞닿은 변이 몇 mm 어긋날 수 있음 → 도면 좌표에서 5cm 단위로 맞춘 뒤 합침
+  const snap5 = v => Math.round(v * 20) / 20;
+  const asPoly = it => [it.pts, ...(it.holes || [])].map(r => r.map(q => toLocal(q).map(snap5)));
+  let res;
+  try { res = polygonClipping.union(...rooms.map(asPoly)); }
+  catch { toast('이 영역들은 모양이 복잡해서 합치지 못했어요. 꼭짓점을 조금 옮긴 뒤 다시 해 보세요.'); return; }
+  if (res.length !== 1) { toast('서로 맞닿거나 겹치는 영역만 합칠 수 있어요. 떨어져 있는 영역이 섞여 있어요.'); return; }
+  const open = r => simplifyRing(r.slice(0, -1)).map(p => toWorld(p).map(r2));   // 닫는 점 빼고, 한 줄 위 점 정리, 지도 좌표로
+  const [outer, ...holes] = res[0].map(open);
+  const base = rooms.find(r => r.id === sel) || rooms[0];
+  snapshot();
+  const merged = { id: newId(), kind: 'room', name: base.name, cat: base.cat, note: base.note || '', pts: outer };
+  if (holes.length) merged.holes = holes;
+  for (let i = items.length - 1; i >= 0; i--) if (multi.has(items[i].id) && items[i].kind === 'room') items.splice(i, 1);
+  items.push(merged);
+  multi.clear(); sel = merged.id; save(); render();
+  toast(`${rooms.length}개 영역을 하나로 합쳤어요. (Ctrl+Z로 되돌리기)`);
+}
+$('mergeBtn').onclick = mergeSelected;
+
+// ---------- 배경 사진 ----------
+$('bgFile').addEventListener('change', e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      // 저장 공간을 아끼려고 긴 변 1600px로 줄여 JPEG로 저장
+      const s = Math.min(1, 1600 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas'); c.width = img.width * s; c.height = img.height * s;
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      const src = c.toDataURL('image/jpeg', 0.82);
+      const L = B.poly.map(toLocal), us = L.map(p => p[0]);
+      const baseW = (Math.max(...us) - Math.min(...us)) * 1.1;
+      bgs[`${B.key}|${level}`] = { src, u: 0, v: 0, w: baseW, h: baseW * c.height / c.width, baseW, ratio: c.height / c.width, rot: 0, op: 0.6 };
+      saveBg(); render(); setTool('bg');
+    };
+    img.src = rd.result;
+  };
+  rd.readAsDataURL(f);
+});
+$('bgScale').addEventListener('input', e => { const bg = bgs[`${B.key}|${level}`]; bg.w = bg.baseW * e.target.value / 100; bg.h = bg.w * bg.ratio; render(); });
+$('bgRot').addEventListener('input', e => { bgs[`${B.key}|${level}`].rot = +e.target.value; render(); });
+$('bgOp').addEventListener('input', e => { bgs[`${B.key}|${level}`].op = e.target.value / 100; render(); });
+for (const id of ['bgScale', 'bgRot', 'bgOp']) $(id).addEventListener('change', saveBg);
+$('bgRemove').onclick = () => { delete bgs[`${B.key}|${level}`]; saveBg(); if (tool === 'bg') setTool('select'); else render(); };
+
+// ---------- 내보내기 / 불러오기 ----------
+$('exportBtn').onclick = () => {
+  // 빈 층은 빼고 내보냄
+  const out = { version: 1, updated: new Date().toISOString(), buildings: {} };
+  for (const [k, p] of Object.entries(plans.buildings)) {
+    const floors = Object.fromEntries(Object.entries(p.floors).filter(([, v]) => v.length));
+    if (Object.keys(floors).length) out.buildings[k] = { name: p.name, floors };
+  }
+  const blob = new Blob([JSON.stringify(out, null, 1)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = 'floorplans.json';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  toast('floorplans.json을 받았어요. 사이트 폴더에 넣고 다시 올리면 지도에 반영돼요.');
+};
+$('importFile').addEventListener('change', e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  f.text().then(t => {
+    const data = JSON.parse(t);
+    if (!data || typeof data.buildings !== 'object') throw new Error();
+    snapshot();
+    let n = 0;
+    for (const [k, p] of Object.entries(data.buildings)) if (byKey[k] && p.floors) { plans.buildings[k] = { name: p.name || '', floors: p.floors }; n++; }
+    save(); render();
+    toast(`건물 ${n}곳의 평면도를 불러왔어요. 같은 건물의 기존 작업은 파일 내용으로 바뀌었어요. (Ctrl+Z로 되돌리기)`);
+  }).catch(() => toast('평면도 파일이 아니에요. 이 편집기에서 내보낸 floorplans.json을 골라 주세요.'));
+});
+
+// ---------- 시작 ----------
+const bSel = $('bSel');
+for (const b of [...BUILDINGS].sort((a, c) => a.label.localeCompare(c.label, 'ko'))) {
+  const o = document.createElement('option'); o.value = b.key; o.textContent = b.label; bSel.appendChild(o);
+}
+function openBuilding(key, lv) {
+  B = byKey[key] || BUILDINGS[0];
+  bSel.value = B.key;
+  frame = makeFrame(B);
+  const lvls = levelsOf(B);
+  level = lv && lvls.includes(lv) ? lv : 1;
+  sel = null; multi.clear(); poly = null;
+  try { localStorage.setItem(STORE + '-last', JSON.stringify({ key: B.key, level })); } catch {}
+  fit();
+}
+bSel.onchange = () => openBuilding(bSel.value);
+
+(async () => {
+  try { plans = JSON.parse(localStorage.getItem(STORE)) || plans; } catch {}
+  try { bgs = JSON.parse(localStorage.getItem(BG_STORE)) || {}; } catch {}
+  plans.buildings ||= {};
+  // 사이트에 올라가 있는 평면도 중, 이 브라우저에 작업이 없는 건물은 그대로 가져옴
+  {
+    try {
+      const r = await fetch('floorplans.json', { cache: 'no-store' });
+      if (r.ok) { const d = await r.json(); if (d?.buildings) plans = { version: 1, buildings: { ...d.buildings, ...plans.buildings } }; }
+    } catch {}
+  }
+  let last = null;
+  try { last = JSON.parse(localStorage.getItem(STORE + '-last')); } catch {}
+  const q = new URLSearchParams(location.search);
+  openBuilding(q.get('b') || last?.key || '뉴턴홀', +(q.get('f') || last?.level || 1));
+  setTool('select');
+  showStatus();
+})();
+</script>
+</body>
+</html>

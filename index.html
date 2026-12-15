@@ -1,0 +1,2293 @@
+<!doctype html>
+<html lang="ko" data-theme="day">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>한동대학교 캠퍼스 3D</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+  :root, [data-theme=day] {
+    --bg: #eaf3f0; --panel: #f6faf9; --fg: #10312b; --muted: #5f7a74; --line: #d3e4df;
+    --accent: #0e8c74; --accent-fg: #ffffff; --hover: #e6f1ee;
+    --label: #0b3d34; --tag-bg: rgba(246, 250, 249, .88); --tag-line: #18a88b; --ground-label: #3c6b2f; --ground-halo: rgba(255, 255, 255, .85);
+  }
+  [data-theme=night] {
+    --bg: #121a30; --panel: #18223c; --fg: #e9eefb; --muted: #9dabc9; --line: #2c3958;
+    --accent: #6fe3c8; --accent-fg: #08251f; --hover: #223052;
+    --label: #f2f8ff; --tag-bg: rgba(22, 32, 58, .88); --tag-line: #7fdccb; --ground-label: #e4f5d6; --ground-halo: rgba(18, 30, 44, .85); color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg);
+    font-family: "Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased; transition: background-color .5s, color .5s; }
+  button { font: inherit; color: inherit; }
+  .app { display: flex; height: 100%; }
+
+  /* panel */
+  aside { width: 288px; flex: none; display: flex; flex-direction: column; background: var(--panel);
+    border-right: 1px solid var(--line); min-height: 0; transition: background-color .5s, border-color .5s; }
+  .head { padding: 20px 20px 14px; }
+  h1 { font-size: 17px; font-weight: 700; margin: 0; letter-spacing: -.01em; }
+  .head p { margin: 3px 0 14px; font-size: 12.5px; color: var(--muted); }
+  input[type=search] { width: 100%; height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 6px;
+    background: var(--bg); color: var(--fg); font: inherit; font-size: 14px; outline: none; }
+  input[type=search]:focus { border-color: var(--accent); }
+
+  .info { margin: 0 20px 12px; padding: 14px; border: 1px solid var(--line); border-left: 3px solid var(--accent);
+    border-radius: 6px; display: none; }
+  .info.on { display: block; }
+  .info .row { display: flex; justify-content: space-between; align-items: start; gap: 8px; }
+  .info h2 { font-size: 16px; margin: 0; }
+  .info .kind { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+  .info dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 12px 0 0; font-size: 13px; }
+  .info dt { color: var(--muted); }
+  .info dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .x { border: 0; background: none; cursor: pointer; color: var(--muted); font-size: 18px; line-height: 1; padding: 2px 4px; }
+  .x:hover { color: var(--fg); }
+
+  .list { overflow-y: auto; flex: 1; min-height: 0; padding-bottom: 12px; }
+  .group { font-size: 11.5px; font-weight: 600; color: var(--muted); padding: 14px 20px 6px; }
+  .item { display: flex; justify-content: space-between; align-items: baseline; width: 100%; text-align: left;
+    padding: 7px 20px; border: 0; background: none; cursor: pointer; font-size: 14px; }
+  .item:hover { background: var(--hover); }
+  .item.sel { color: var(--accent); font-weight: 600; }
+  .item small { color: var(--muted); font-size: 12px; font-weight: 400; }
+  .empty { padding: 16px 20px; font-size: 13px; color: var(--muted); }
+
+  /* stage */
+  .stage { position: relative; flex: 1; min-width: 0; overflow: hidden; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; outline: none; }
+  .labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  /* AR 태그: 지붕에서 위로 짧은 선을 올리고 그 끝에 이름표 */
+  /* 지도 위 글자는 누르기만 하고, 글자 선택이나 입력 커서는 생기지 않게 */
+  #stage, #stage * { -webkit-user-select: none; user-select: none; caret-color: transparent; -webkit-tap-highlight-color: transparent; }
+  .lab { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 11.5px; font-weight: 600;
+    color: var(--label); background: var(--tag-bg); border: 1px solid var(--tag-line); border-radius: 3px;
+    padding: 2px 6px; cursor: pointer; pointer-events: auto; transition: opacity .15s; will-change: transform; }
+  .lab::after { content: ""; position: absolute; left: 50%; top: 100%; width: 1px; height: 12px;
+    background: var(--tag-line); }
+  .lab.pos-b::after { top: auto; bottom: 100%; }
+  .lab.pos-r::after, .lab.pos-l::after { left: auto; right: 100%; top: 50%; width: 6px; height: 1px; }
+  .lab.pos-l::after { right: auto; left: 100%; }
+  .lab.ground { background: none; border: 0; padding: 2px 4px; font-size: 12px; color: var(--ground-label);
+    text-shadow: 0 0 3px var(--ground-halo), 0 0 3px var(--ground-halo), 0 0 3px var(--ground-halo); }
+  .lab.ground::after { display: none; }
+  .lab.ground.sel { background: none; color: var(--ground-label); text-decoration: underline; text-underline-offset: 3px; }
+  .lab.hide { opacity: 0; pointer-events: none; }
+  .lab.sel { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); z-index: 1; }
+
+  .tools { position: absolute; top: 14px; right: 14px; left: 64px; display: flex; flex-wrap: wrap;
+    justify-content: flex-end; gap: 8px; pointer-events: none; }
+  .tools > * { pointer-events: auto; }
+  .seg { display: flex; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .seg button, .btn { height: 32px; padding: 0 12px; border: 0; background: var(--panel); cursor: pointer; font-size: 13px;
+    transition: background-color .5s; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button[aria-pressed=true] { background: var(--accent); color: var(--accent-fg); }
+  .btn { border: 1px solid var(--line); border-radius: 6px; }
+  .btn:hover, .seg button[aria-pressed=false]:hover { background: var(--hover); }
+
+  .compass { position: absolute; top: 14px; left: 14px; width: 36px; height: 36px; border-radius: 50%;
+    background: var(--panel); border: 1px solid var(--line); cursor: pointer; padding: 0; }
+  .compass svg { display: block; width: 100%; height: 100%; }
+
+  .angle { position: absolute; right: 14px; bottom: 30px; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 6px; padding: 10px 12px; display: grid; grid-template-columns: auto 1fr; gap: 8px 12px;
+    align-items: center; font-size: 12px; color: var(--muted); transition: background-color .5s; }
+  .angle .pair { display: flex; gap: 6px; }
+  .angle .pair button { width: 32px; height: 28px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel);
+    cursor: pointer; display: grid; place-items: center; color: var(--fg); }
+  .angle .pair button:hover { background: var(--hover); }
+  .angle svg { width: 16px; height: 16px; }
+  .angle output { font-variant-numeric: tabular-nums; color: var(--fg); min-width: 26px; text-align: right; }
+  .tiltrow { display: flex; align-items: center; gap: 8px; }
+  input[type=range] { width: 110px; accent-color: var(--accent); }
+  .seg.mini button { height: 28px; padding: 0 10px; font-size: 12px; flex: 1; }
+
+  #locate[aria-pressed=true] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+  .toast { position: absolute; left: 50%; top: 58px; transform: translateX(-50%); max-width: calc(100% - 32px);
+    background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 6px;
+    padding: 8px 12px; font-size: 13px; box-shadow: 0 4px 16px rgba(0, 0, 0, .08); }
+  .toast[hidden] { display: none; }
+  /* 평면도 */
+  .edlink { display: inline-block; margin-top: 8px; font-size: 12px; color: var(--muted); }
+  .edlink:hover { color: var(--accent); }
+  .plan { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .plan:empty { display: none; }
+  .plan-empty { margin: 0; font-size: 12.5px; color: var(--muted); }
+  .plan-empty a { color: var(--accent); }
+  .plan-floors { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pchip { height: 26px; padding: 0 10px; border: 1px solid var(--line); border-radius: 13px; background: var(--panel); cursor: pointer;
+    font-size: 12px; font-variant-numeric: tabular-nums; }
+  .pchip[aria-pressed=true] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+  .plan-list { display: flex; flex-direction: column; max-height: 220px; overflow-y: auto; margin: 0 -6px; }
+  .prow { display: flex; align-items: center; gap: 8px; padding: 6px; border: 0; background: none; border-radius: 5px; cursor: pointer;
+    text-align: left; font-size: 13px; }
+  .prow:hover, .prow[aria-pressed=true] { background: var(--hover); }
+  .prow[aria-pressed=true] { font-weight: 600; }
+  .prow small { margin-left: auto; color: var(--muted); font-size: 11.5px; }
+  .psw { width: 9px; height: 9px; border-radius: 2px; flex: none; }
+  .psw.pt { border-radius: 50%; }
+  .pnote { font-size: 12px; color: var(--muted); padding: 0 6px 6px 23px; }
+  .lab.plan { font-size: 11px; font-weight: 600; border-width: 1px 1px 1px 3px; padding: 1px 5px; }
+  .lab.plan::after { display: none; }
+  .lab.plan { display: inline-flex; align-items: center; gap: 4px; }
+  .pic { width: 14px; height: 14px; border-radius: 50%; display: grid; place-items: center; flex: none; }
+  .pic svg { width: 9px; height: 9px; }
+
+  /* 길찾기 */
+  .langs { display: flex; gap: 16px; margin-bottom: 12px; border-bottom: 1px solid var(--line); }
+  .langs button { padding: 4px 1px 7px; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+  .langs button[aria-pressed=true] { color: var(--accent); border-color: var(--accent); font-weight: 600; }
+  .headrow { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+  .headrow .edlink { margin-top: 0; margin-left: auto; }
+  .routebtn { height: 30px; padding: 0 12px; border: 1px solid #2f80ed; border-radius: 6px; background: #2f80ed; color: #fff;
+    cursor: pointer; font-size: 13px; font-weight: 600; }
+  .routebtn:hover { background: #1659c4; }
+  .route { margin: 0 20px 12px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; gap: 8px; }
+  .route[hidden] { display: none; }
+  @media (max-width: 760px) { .route { margin: 0 16px 10px; } }
+  .rhead { display: flex; justify-content: space-between; align-items: center; font-size: 14px; }
+  .rfield { display: flex; align-items: center; gap: 8px; }
+  .rfield input { flex: 1; min-width: 0; height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px;
+    background: var(--bg); color: var(--fg); font: inherit; font-size: 13.5px; outline: none; }
+  .rfield input:focus { border-color: #2f80ed; }
+  .rdot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .rdot.from { background: #2fa36b; } .rdot.to { background: #e0533a; }
+  .mini { height: 34px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); cursor: pointer;
+    font-size: 12px; white-space: nowrap; }
+  .mini:hover { background: var(--hover); }
+  .rbtns { display: flex; gap: 6px; }
+  .rsugg { display: flex; flex-direction: column; margin: 0 -12px; }
+  .rsugg:empty { display: none; }
+  .rsugg .item { padding-left: 12px; padding-right: 12px; }
+  .rnote { margin: 0; font-size: 12.5px; color: var(--muted); }
+  .rnote.warn { color: #c2412d; }
+  .rsum { display: flex; align-items: baseline; gap: 8px; }
+  .rsum b { font-size: 17px; }
+  .rsum span { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .rsteps { margin: 0; padding: 0; list-style: none; counter-reset: s; display: flex; flex-direction: column; }
+  .rsteps li { counter-increment: s; }
+  .rsteps button { width: 100%; text-align: left; border: 0; background: none; padding: 6px 0 6px 26px; cursor: pointer; font-size: 13px;
+    position: relative; border-radius: 5px; }
+  .rsteps button:hover { background: var(--hover); }
+  .rsteps button::before { content: counter(s); position: absolute; left: 2px; top: 6px; width: 17px; height: 17px; border-radius: 50%;
+    background: #2f80ed; color: #fff; font-size: 10.5px; font-weight: 700; display: grid; place-items: center; }
+  .iact { display: flex; gap: 6px; margin-top: 12px; }
+  .iact .btn { flex: 1; justify-content: center; display: inline-flex; align-items: center; }
+  .iact .btn.go { background: #2f80ed; color: #fff; border-color: #2f80ed; }
+  .rtag { position: absolute; left: 0; top: 0; font-size: 11.5px; font-weight: 700; color: #fff; border-radius: 10px; padding: 2px 8px;
+    pointer-events: none; white-space: nowrap; box-shadow: 0 2px 6px rgba(0, 0, 0, .2); }
+  .rtag.from { background: #2fa36b; } .rtag.to { background: #e0533a; }
+  .rtag[hidden] { display: none; }
+  body.mappick canvas { cursor: crosshair; }
+  .credit { position: absolute; right: 14px; bottom: 8px; font-size: 11px; color: var(--muted); }
+  .hint { position: absolute; left: 14px; bottom: 8px; font-size: 11.5px; color: var(--muted); }
+
+  @media (max-width: 760px) {
+    .app { flex-direction: column-reverse; }
+    aside { width: 100%; height: 38%; border-right: 0; border-top: 1px solid var(--line); }
+    .head { padding: 14px 16px 10px; }
+    .head p { display: none; }
+    h1 { margin-bottom: 10px; }
+    .info { margin: 0 16px 10px; }
+    .group, .item { padding-left: 16px; padding-right: 16px; }
+    .hint { display: none; }
+    .angle { left: 14px; right: auto; bottom: 26px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <div class="head">
+      <div class="langs" role="group" aria-label="언어 / Language"><button id="langKo" lang="ko">한국어</button><button id="langEn" lang="en">English</button></div>
+      <h1>한동대학교 캠퍼스</h1>
+      <p>경북 포항시 북구 흥해읍 한동로 558</p>
+      <input id="q" type="search" placeholder="건물, 약자(NTH), 호수, 교수 이름 검색" autocomplete="off">
+      <div class="headrow">
+        <button class="routebtn" id="routeBtn">길찾기</button>
+        <a class="edlink" href="editor.html" target="_blank" rel="noopener">평면도 편집기 열기</a>
+      </div>
+    </div>
+    <section class="route" id="route" hidden>
+      <div class="rhead"><b>길찾기</b><button class="x" id="rClose" aria-label="길찾기 닫기">×</button></div>
+      <div class="rfield"><span class="rdot from"></span><input id="rFrom" placeholder="출발지: 건물, 방, 내 위치" autocomplete="off"><button class="mini" id="rFromPick" title="지도를 눌러 출발지 고르기">지도에서</button></div>
+      <div class="rfield"><span class="rdot to"></span><input id="rTo" placeholder="도착지: 건물, 방 이름" autocomplete="off"><button class="mini" id="rToPick" title="지도를 눌러 도착지 고르기">지도에서</button></div>
+      <div class="rbtns"><button class="mini" id="rSwap">출발 ↔ 도착 바꾸기</button></div>
+      <div class="rsugg" id="rSugg"></div>
+      <div id="rResult"></div>
+    </section>
+    <section class="info" id="info">
+      <div class="row">
+        <div><h2 id="iName"></h2><div class="kind" id="iKind"></div></div>
+        <button class="x" id="iClose" aria-label="선택 해제">×</button>
+      </div>
+      <dl id="iDl"></dl>
+      <div class="iact"><button class="btn" id="iFrom">출발</button><button class="btn go" id="iTo">여기로 길찾기</button></div>
+      <div class="plan" id="iPlan"></div>
+    </section>
+    <nav class="list" id="list"></nav>
+  </aside>
+
+  <main class="stage" id="stage">
+    <canvas id="c" tabindex="0"></canvas>
+    <div class="labels" id="labels"></div>
+    <button class="compass" id="compass" title="북쪽을 위로">
+      <svg viewBox="0 0 36 36"><g id="needle">
+        <path d="M18 6 L22 18 L14 18 Z" fill="var(--accent)"/><path d="M18 30 L22 18 L14 18 Z" fill="currentColor" opacity=".3"/>
+        <text x="18" y="5.4" font-size="5" text-anchor="middle" fill="currentColor" font-weight="700">N</text></g></svg>
+    </button>
+    <div class="tools">
+      <div class="seg" role="group" aria-label="보기 방식">
+        <button id="v3" aria-pressed="true">3D</button>
+        <button id="v2" aria-pressed="false">2D</button>
+      </div>
+      <div class="seg" role="group" aria-label="낮과 밤">
+        <button id="tDay" aria-pressed="true">낮</button>
+        <button id="tNight" aria-pressed="false">밤</button>
+      </div>
+      <button class="btn" id="locate" aria-pressed="false">내 위치</button>
+      <button class="btn" id="tLabels" aria-pressed="true">이름 숨기기</button>
+      <button class="btn" id="reset">전체 보기</button>
+    </div>
+    <div class="angle">
+      <span>회전</span>
+      <div class="pair">
+        <button id="rotL" title="왼쪽으로 45° 회전"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3.5 8a4.5 4.5 0 1 0 1.3-3.2"/><path d="M4.6 1.8v3.2h3.2"/></svg></button>
+        <button id="rotR" title="오른쪽으로 45° 회전"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12.5 8a4.5 4.5 0 1 1-1.3-3.2"/><path d="M11.4 1.8v3.2H8.2"/></svg></button>
+      </div>
+      <span>기울기</span>
+      <div class="tiltrow"><input type="range" id="tilt" min="0" max="74" step="1" aria-label="기울기"><output id="tiltOut"></output></div>
+    </div>
+    <div class="toast" id="toast" role="status" hidden></div>
+    <div class="hint" id="hint"></div>
+    <div class="credit">지도 데이터 © OpenStreetMap 기여자</div>
+  </main>
+</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// ---------- 언어 (한국어 / English) ----------
+// 주소의 ?lang=en 이 먼저, 없으면 지난번에 고른 언어. 바꾸면 고른 건물을 유지한 채 다시 불러옴
+const LANG = (() => {
+  const q = new URLSearchParams(location.search).get('lang');
+  if (q === 'en' || q === 'ko') return q;
+  try { return localStorage.getItem('hgu-lang') === 'en' ? 'en' : 'ko'; } catch { return 'ko'; }
+})();
+const EN = LANG === 'en';
+const T = (ko, en) => (EN ? en : ko);
+try { localStorage.setItem('hgu-lang', LANG); } catch {}
+// 데이터에 들어 있는 한글(종류·시설·다른 이름)의 영어
+const DICT = {
+  '강의·연구동': 'Academic building', '본관·강의동': 'Main building', '도서관': 'Library', '생활관': 'Dormitory', '편의시설': 'Amenities', '식당': 'Dining',
+  '부속학교': 'Affiliated school', '채플': 'Chapel', '본관': 'Main Building', '샬롬관': 'Shalom Hall', '산학협력단': 'Industry-Academic Cooperation Foundation',
+  '1호관': 'Hall 1', '2호관': 'Hall 2', '3호관': 'Hall 3', '4호관': 'Hall 4', '6호관': 'Hall 6', '7호관': 'Hall 7', '8호관': 'Hall 8',
+  '글로벌랭귀지센터': 'Global Language Center', '한동글로벌학교': 'Handong Global School', '글로벌그린디벨로퍼먼트센터': 'Global Green Development Center', '아이하우스': 'I-House', '효암관': 'Hyoam Hall', '그레이스홀': 'Grace School Hall', '학관': 'Student Union', '제2행복기숙사': 'Happy Dormitory 2', '한동게스트하우스': 'Handong Guest House', '공간환경시스템공학부': 'School of Spatial Environment System Engineering', '기도실': 'Prayer room', '토레이 RC': 'Torrey RC', '손양원 RC': 'Son Yang-won RC', '열송학사 RC': 'Yeolsong RC', '카마이클 RC': 'Carmichael RC', '장기려 RC': 'Jang Gi-ryeo RC', '카이퍼 RC': 'Kuyper RC',
+  'ICT창업학부': 'School of ICT and Entrepreneurship', '메이커스 스페이스': 'Makers Space', '헤브론 홀(라운지)': 'Hebron Hall (lounge)', '기숙사': 'Dormitory',
+  '생활관 운영팀(1층)': 'Dormitory office (1F)', '헬스장(지하)': 'Gym (basement)', '기숙사(1인실)': 'Dormitory (single rooms)', '매점': 'Snack shop', '보건실': 'Health office',
+  '탁구장(지하)': 'Table tennis (basement)', '기숙사(외국인 학생 포함)': 'Dormitory (incl. international students)', '알파문구': 'Alpha Stationery', '드롭탑': 'Droptop Cafe',
+  '버거킹': 'Burger King', '샐러디': 'Salady', '분식 명성': 'Myeongseong Snack Bar', '보아스 메디컬': 'Boaz Medical', '학생식당': 'Student cafeteria', '한동 라운지': 'Handong Lounge',
+  '행정 부서': 'Administration offices', '경영경제학부': 'School of Management and Economics', '콘텐츠융합디자인학부': 'School of Contents Convergence Design',
+  '생명과학부': 'School of Life Science', '언론정보문화학부': 'School of Communication Arts and Sciences', '기계제어공학부': 'School of Mechanical and Control Engineering',
+  '전산전자공학부': 'School of Computer Science and Electrical Engineering', '법학부': 'School of Law', '한동국제법률대학원(HILS)': 'Handong International Law School (HILS)',
+  '오디토리움(약 300석)': 'Auditorium (about 300 seats)', '카페 히즈빈스(3층)': 'Hisbeans Cafe (3F)', '학위수여식 등 행사': 'Ceremonies and events',
+  '기숙사(3~10층)': 'Dormitory (3F–10F)', '세미나실(2층)': 'Seminar rooms (2F)', '기숙사(2인실, 취사 가능)': 'Dormitory (double rooms, kitchen)', '헬스장': 'Gym', '편의점': 'Convenience store',
+};
+const tr = x => (EN ? DICT[x] ?? x : x);
+// 처음 화면에 적혀 있는 글자
+if (EN) {
+  const UI = {
+    '한동대학교 캠퍼스': 'Handong Global University', '경북 포항시 북구 흥해읍 한동로 558': '558 Handong-ro, Heunghae-eup, Buk-gu, Pohang',
+    '건물, 약자(NTH), 호수, 교수 이름 검색': 'Search building, room number, professor', '길찾기': 'Directions', '평면도 편집기 열기': 'Floor plan editor (Korean)', '길찾기 닫기': 'Close directions',
+    '출발지: 건물, 방, 내 위치': 'From: building, room, my location', '도착지: 건물, 방 이름': 'To: building or room', '지도에서': 'On map',
+    '지도를 눌러 출발지 고르기': 'Pick the start on the map', '지도를 눌러 도착지 고르기': 'Pick the destination on the map', '출발 ↔ 도착 바꾸기': 'Swap from ↔ to',
+    '선택 해제': 'Deselect', '출발': 'Start here', '여기로 길찾기': 'Directions to here', '북쪽을 위로': 'Face north', '보기 방식': 'View', '낮과 밤': 'Day and night', '낮': 'Day', '밤': 'Night',
+    '내 위치': 'My location', '이름 숨기기': 'Hide names', '전체 보기': 'Whole campus', '회전': 'Rotate', '기울기': 'Tilt', '왼쪽으로 45° 회전': 'Rotate 45° left', '오른쪽으로 45° 회전': 'Rotate 45° right',
+    '지도 데이터 © OpenStreetMap 기여자': 'Map data © OpenStreetMap contributors',
+  };
+  document.documentElement.lang = 'en';
+  document.title = 'Handong Global University Campus 3D';
+  for (const el of document.querySelectorAll('.app *')) {
+    for (const a of ['placeholder', 'title', 'aria-label']) { const v = el.getAttribute(a); if (UI[v]) el.setAttribute(a, UI[v]); }
+    for (const n of el.childNodes) if (n.nodeType === 3 && UI[n.data.trim()]) n.data = UI[n.data.trim()];
+  }
+}
+
+// 캠퍼스 경계 안의 OpenStreetMap 데이터. 좌표는 캠퍼스 중심 기준 미터(x: 동쪽, y: 북쪽)
+const DATA = {"boundary":[[271.3,100.8],[260.7,126.1],[243.8,132.9],[205.2,121.4],[155.5,134.3],[-62.1,178.9],[-104.5,177.4],[-176.9,209.5],[-198.0,239.0],[-226.0,233.7],[-299.5,210.5],[-311.0,194.2],[-307.2,134.8],[-286.0,107.9],[-317.8,25.1],[-321.7,-40.1],[-330.8,-71.2],[-295.1,-111.0],[-249.8,-122.5],[-217.4,-125.9],[-183.7,-142.1],[-136.9,-181.9],[-44.2,-171.9],[47.0,-198.7],[64.8,-216.9],[209.6,-256.7],[283.0,-230.1],[326.3,-214.5],[332.1,-186.7],[283.4,-92.3],[280.2,-40.8],[278.0,-5.9],[277.0,9.0],[275.9,27.1],[274.7,46.6],[271.3,100.8]],"ext":[[-670.6,-124.4],[-663.3,-142.1],[-654.0,-153.2],[-627.1,-184.1],[-609.4,-191.5],[-415,-182],[-394,-218],[-352,-238],[-296,-218],[-249.8,-122.5],[-299.5,210.5],[-654.9,-98.2],[-663.3,-106.7],[-670.6,-124.4]],"outline":[[[-663.3,-106.7],[-654.9,-98.2],[-299.5,210.5],[-226.0,233.7],[-198.0,239.0],[-176.9,209.5],[-104.5,177.4],[-62.1,178.9],[155.5,134.3],[205.2,121.4],[243.8,132.9],[260.7,126.1],[271.3,100.8],[274.7,46.6],[275.9,27.1],[277.0,9.0],[278.0,-5.9],[280.2,-40.8],[283.4,-92.3],[332.1,-186.7],[326.3,-214.5],[283.0,-230.1],[209.6,-256.7],[64.8,-216.9],[47.0,-198.7],[-44.2,-171.9],[-136.9,-181.9],[-183.7,-142.1],[-217.4,-125.9],[-249.8,-122.5],[-296.0,-218.0],[-352.0,-238.0],[-394.0,-218.0],[-415.0,-182.0],[-609.4,-191.5],[-627.1,-184.1],[-654.0,-153.2],[-663.3,-142.1],[-670.6,-124.4],[-663.3,-106.7]]],"buildings":[{"name":"산학협력관","en":"","kind":"","levels":3,"levelsKnown":false,"alias":["샬롬관","6호관","산학협력단"],"codes":[],"fac":[],"poly":[[208.9,10.2],[252.8,-5.5],[247.3,-20.5],[203.5,-4.8]]},{"name":"에벤에셀관","en":"Ebenezer Hall","kind":"강의·연구동","levels":4,"levelsKnown":true,"alias":["7호관"],"codes":["EBEN"],"fac":["ICT창업학부","메이커스 스페이스","헤브론 홀(라운지)"],"poly":[[253.1,-4.7],[293.9,-18.4],[289.2,-32.1],[248.4,-18.5]]},{"name":"비전관","en":"Vision Hall","kind":"생활관","levels":5,"levelsKnown":true,"alias":["2호관","토레이 RC"],"codes":[],"fac":["기숙사","생활관 운영팀(1층)","헬스장(지하)"],"poly":[[214.1,-32.0],[288.3,-59.7],[279.7,-82.5],[205.5,-54.8]]},{"name":"창조관","en":"Creation Hall","kind":"생활관","levels":6,"levelsKnown":false,"alias":["1호관"],"codes":[],"fac":["기숙사(1인실)"],"poly":[[199.1,-65.2],[277.2,-90.5],[271.5,-107.6],[193.5,-82.3]]},{"name":"벧엘관","en":"Bethel Hall","kind":"생활관","levels":6,"levelsKnown":true,"alias":["손양원 RC"],"codes":[],"fac":["기숙사","매점","보건실"],"poly":[[185.0,-99.4],[265.7,-125.9],[261.2,-139.4],[180.5,-112.9]]},{"name":"로뎀관","en":"Rodem Hall","kind":"생활관","levels":5,"levelsKnown":true,"alias":["3호관","열송학사 RC"],"codes":[],"fac":["기숙사","탁구장(지하)"],"poly":[[180.5,-134.3],[256.0,-159.2],[250.9,-174.5],[175.4,-149.7]]},{"name":"소프트웨어 라운지","en":"SW Town","kind":"편의시설","levels":5,"levelsKnown":false,"alias":["SW Town","아이하우스"],"codes":[],"fac":[],"poly":[[200.9,-173.2],[167.0,-162.0],[160.5,-181.4],[169.7,-184.4],[172.2,-176.8],[197.0,-184.9]]},{"name":"국제관","en":"International Hall","kind":"생활관","levels":4,"levelsKnown":true,"alias":["4호관","카마이클 RC"],"codes":[],"fac":["기숙사(외국인 학생 포함)"],"poly":[[207.9,-174.0],[248.8,-187.1],[238.4,-219.3],[223.7,-214.5],[229.3,-197.1],[203.2,-188.7]]},{"name":"은혜관","en":"Grace Hall","kind":"생활관","levels":6,"levelsKnown":false,"alias":["8호관","장기려 RC"],"codes":[],"fac":["기숙사"],"poly":[[155.2,-181.1],[152.0,-191.1],[144.8,-213.4],[161.1,-218.7],[164.1,-209.4],[209.9,-224.0],[215.2,-207.6],[169.4,-192.9],[171.6,-186.3]]},{"name":"복지동","en":"Welfare Building","kind":"편의시설","levels":3,"levelsKnown":true,"alias":[],"codes":[],"fac":["GS25","알파문구","드롭탑","버거킹","샐러디","분식 명성","보아스 메디컬"],"poly":[[102.1,-110.7],[154.6,-128.8],[149.5,-145.5],[139.1,-141.7],[139.1,-135.3],[113.6,-129.4],[104.3,-150.9],[90.9,-147.7]]},{"name":"학생회관","en":"Student Union","kind":"식당","levels":2,"levelsKnown":true,"alias":["학관"],"codes":["SU"],"fac":["학생식당","Mom's Kitchen","한동 라운지"],"poly":[[85.6,-105.8],[72.6,-151.3],[58.6,-147.5],[49.0,-144.4],[54.3,-125.4],[15.9,-113.9],[11.2,-131.9],[3.6,-129.8],[-13.3,-124.0],[-0.8,-81.4],[23.4,-88.1],[35.9,-81.9],[54.2,-85.7],[64.4,-99.6]]},{"name":"현동홀","en":"Hyundong Hall","kind":"본관·강의동","levels":5,"levelsKnown":false,"alias":["본관"],"codes":["HDH"],"fac":["행정 부서","ATM"],"poly":[[-63.7,104.8],[-69.2,87.5],[4.6,64.5],[-8.6,22.8],[-0.2,20.1],[9.9,17.0],[28.6,76.0]]},{"name":"느헤미야홀","en":"Nehemiah Hall","kind":"강의·연구동","levels":5,"levelsKnown":false,"alias":[],"codes":["NMH"],"fac":["경영경제학부","콘텐츠융합디자인학부","생명과학부","언론정보문화학부"],"poly":[[-114.6,96.6],[-129.9,49.5],[-204.4,73.4],[-210.5,54.7],[-118.9,25.3],[-97.5,91.2]]},{"name":"뉴턴홀","en":"Newton Hall","kind":"강의·연구동","levels":5,"levelsKnown":false,"alias":[],"codes":["NTH"],"fac":["기계제어공학부","전산전자공학부"],"poly":[[-135.9,-6.6],[-223.5,23.6],[-224.3,26.0],[-225.8,27.4],[-228.6,28.5],[-231.2,28.5],[-234.7,26.6],[-236.5,23.4],[-236.4,19.7],[-235.5,17.8],[-233.9,16.2],[-231.9,15.1],[-229.8,15.2],[-212.8,2.3],[-139.8,-21.2]]},{"name":"올네이션스홀","en":"All Nations Hall","kind":"강의·연구동","levels":5,"levelsKnown":false,"alias":[],"codes":["ANH"],"fac":["법학부","한동국제법률대학원(HILS)","오디토리움(약 300석)"],"poly":[[-229.8,15.2],[-257.3,-55.5],[-259.7,-54.6],[-263.7,-68.4],[-261.7,-69.4],[-264.1,-75.8],[-240.4,-85.8],[-236.6,-74.4],[-227.7,-70.2],[-234.4,-59.9],[-212.8,2.3]]},{"name":"오석관","en":"Oseok Hall","kind":"도서관","levels":5,"levelsKnown":false,"alias":["도서관"],"codes":["OH"],"fac":["도서관","카페 히즈빈스(3층)"],"poly":[[-168.3,-36.4],[-180.8,-31.7],[-192.0,-63.8],[-179.9,-68.0],[-190.6,-98.7],[-168.7,-106.3],[-141.6,-29.1],[-155.0,-24.5],[-163.4,-21.7]]},{"name":"GGDC","en":"","kind":"","levels":3,"levelsKnown":false,"alias":["글로벌그린디벨로퍼먼트센터"],"codes":[],"fac":[],"poly":[[-291.2,-10.1],[-275.6,-14.9],[-283.8,-41.6],[-299.4,-36.8]]},{"name":"창업보육센터","en":"Startup Incubation Center","kind":"","levels":3,"levelsKnown":false,"alias":[],"codes":[],"fac":[],"poly":[[-264.1,18.4],[-272.3,-9.0],[-289.4,-3.9],[-286.1,7.1],[-296.7,10.3],[-291.7,27.1],[-296.4,28.5],[-290.8,47.0],[-277.7,43.1],[-283.4,24.1]]},{"name":"감사관","en":"Gamsa Hall","kind":"부속학교","levels":3,"levelsKnown":false,"alias":["한동글로벌학교"],"codes":[],"fac":[],"poly":[[-274.6,65.9],[-281.4,45.9],[-267.1,41.0],[-260.2,61.0]]},{"name":"비전홀","en":"Vision Hall (HGS)","kind":"부속학교","levels":3,"levelsKnown":false,"alias":["한동글로벌학교"],"codes":[],"fac":[],"poly":[[-261.0,117.5],[-274.8,78.9],[-259.6,73.5],[-245.7,112.0]]},{"name":"언어교육원","en":"Global Language Center","kind":"강의·연구동","levels":5,"levelsKnown":false,"alias":["GLC","글로벌랭귀지센터"],"codes":["GLC"],"fac":[],"poly":[[39.5,147.3],[44.8,164.4],[79.3,153.9],[74.0,136.7]]},{"name":"효암채플","en":"Hyoam Chapel","kind":"채플","levels":3,"levelsKnown":false,"alias":["효암관"],"codes":["HCA"],"fac":["채플","학위수여식 등 행사"],"poly":[[177.3,124.6],[171.5,107.2],[133.0,120.1],[138.9,137.5]]},{"name":"효암채플 별관","en":"Hyoam Chapel Annex","kind":"채플","levels":3,"levelsKnown":true,"alias":[],"codes":[],"fac":[],"poly":[[106.8,144.6],[102.6,131.2],[124.1,124.6],[128.3,138.0]]},{"name":"포용관","en":"Poyong Hall","kind":"","levels":3,"levelsKnown":false,"alias":[],"codes":[],"fac":[],"poly":[[169.7,-19.4],[154.5,-15.6],[149.2,-35.7],[157.4,-37.6],[160.5,-24.4],[168.0,-25.9]]},{"name":"하용조관","en":"Hayongjo Hall","kind":"생활관","levels":10,"levelsKnown":true,"alias":["카이퍼 RC"],"codes":[],"fac":["기숙사(3~10층)","세미나실(2층)","한동게스트하우스"],"poly":[[130.5,-194.7],[74.7,-177.1],[80.7,-158.2],[136.5,-175.8]]},{"name":"갈대상자관","en":"Galdaesangja Hall","kind":"생활관","levels":5,"levelsKnown":false,"alias":["제2행복기숙사"],"codes":[],"fac":["기숙사(2인실, 취사 가능)","헬스장","편의점"],"poly":[[-492.6,-21.5],[-481.3,-33.0],[-482.7,-35.6],[-480.1,-38.0],[-477.2,-36.0],[-464.8,-49.9],[-467.3,-53.2],[-465.8,-54.7],[-463.5,-52.8],[-451.9,-63.3],[-454.7,-66.7],[-452.0,-68.9],[-450.0,-66.9],[-438.0,-80.4],[-447.3,-92.5],[-460.3,-80.1],[-461.8,-82.1],[-467.2,-76.8],[-464.7,-74.0],[-474.3,-63.5],[-472.4,-62.0],[-474.1,-59.7],[-475.5,-61.4],[-488.6,-48.7],[-489.5,-50.4],[-495.1,-45.7],[-492.9,-44.0],[-504.4,-33.0]]},{"name":"김영길 그레이스스쿨","en":"Kim Young-gil Grace School","kind":"부속학교","levels":5,"levelsKnown":false,"alias":["그레이스홀"],"codes":["KGH"],"fac":[],"poly":[[-580.2,-66.6],[-637.3,-115.9],[-632.6,-121.5],[-635.7,-123.3],[-639.6,-119.5],[-645.6,-124.4],[-636.3,-135.6],[-629.8,-130.2],[-633.5,-125.1],[-629.9,-121.3],[-623.9,-125.1],[-619.9,-123.2],[-611.7,-134.8],[-626.2,-146.6],[-609.4,-166.5],[-576.8,-138.8],[-582.3,-132.1],[-580.8,-130.4],[-600.7,-104.8],[-570.0,-78.8]]},{"name":"코너스톤홀","en":"Cornerstone Hall","kind":"강의·연구동","levels":4,"levelsKnown":false,"alias":[],"codes":["CSH"],"fac":["공간환경시스템공학부"],"poly":[[-220.5,-60],[-189.5,-70.4],[-198,-94.8],[-228,-84.5]]},{"name":"하늘소리","en":"Haneulsori","kind":"채플","levels":1,"levelsKnown":false,"alias":[],"codes":[],"fac":["기도실"],"poly":[[130,-59.5],[139,-59.5],[139,-68.5],[149,-68.5],[149,-79],[137.5,-79],[137.5,-69.5],[130,-69.5]]},{"name":"미션홀","en":"Mission Hall","kind":"부속학교","levels":3,"levelsKnown":false,"alias":["한동글로벌학교"],"codes":[],"fac":[],"poly":[[-280,125.5],[-266.7,119.5],[-274,96],[-287,102]]},{"name":"IFH9","en":"","kind":"","levels":5,"levelsKnown":false,"alias":[],"codes":[],"fac":[],"poly":[[-83,171],[-51.5,167],[-53,153.7],[-85.7,157.8]]},{"name":"믿음관","en":"Mideum Hall","kind":"","levels":2,"levelsKnown":false,"alias":[],"codes":[],"fac":[],"poly":[[-117.3,187.1],[-90.6,176.7],[-94.8,166.1],[-121.5,176.5]]},{"name":"IFH4","en":"","kind":"","levels":2,"levelsKnown":false,"alias":[],"codes":[],"fac":[],"poly":[[-200.5,204.6],[-186.5,196.3],[-180.3,206.5],[-194.3,214.8]]},{"name":"IFH5","en":"","kind":"","levels":2,"levelsKnown":false,"alias":[],"codes":[],"fac":[],"poly":[[-185.8,195.9],[-170.5,186.7],[-164.3,196.9],[-179.7,206.1]]},{"name":"IFH6","en":"","kind":"","levels":2,"levelsKnown":false,"alias":[],"codes":[],"fac":[],"poly":[[-169.8,186.3],[-155.1,177.6],[-149.0,187.8],[-163.7,196.5]]},{"name":"IFH7","en":"","kind":"","levels":2,"levelsKnown":false,"alias":[],"codes":[],"fac":[],"poly":[[-154.5,177.2],[-132.3,164.0],[-126.2,174.2],[-148.3,187.4]]},{"name":"사랑관","en":"Sarang Hall","kind":"","levels":2,"levelsKnown":false,"alias":[],"codes":[],"fac":[],"poly":[[-188,176],[-162.3,165.3],[-167.3,157],[-190.7,168.7]]},{"name":"IFH1","en":"","kind":"","levels":6,"levelsKnown":false,"alias":[],"codes":[],"fac":[],"poly":[[-275.8,211.5],[-219,221],[-217.3,208.5],[-274.5,200.5]]},{"name":"제네시스랩","en":"Genesis Lab","kind":"","levels":6,"levelsKnown":false,"alias":[],"codes":[],"fac":[],"poly":[[-360.3,-172.2],[-333,-181.7],[-328.9,-174.4],[-304.8,-184.7],[-314.7,-211],[-337,-205.7],[-349.4,-223.9],[-379.4,-205.7]]}],"roads":[{"w":4.5,"pts":[[269.6,101.3],[263.8,99.5],[240.7,95.1]]},{"w":4.5,"pts":[[189.2,78.7],[148.8,83.6]]},{"w":4.5,"pts":[[191.4,-13.2],[181.3,-56.5],[187.9,-70.0],[187.2,-90.4],[172.2,-117.8],[162.0,-150.4],[142.8,-201.7],[76.3,-184.3],[-38.8,-152.7],[-55.9,-152.0],[-114.4,-157.3],[-126.6,-154.7],[-137.0,-146.9],[-159.4,-124.2],[-191.8,-110.2],[-216.7,-106.3],[-253.4,-98.9],[-283.7,-89.2]]},{"w":4.5,"pts":[[172.2,-117.8],[102.6,-98.0],[69.0,-86.6],[58.2,-75.5],[42.7,-71.5],[22.8,-73.5],[-1.0,-66.3],[6.3,-45.9],[3.2,-32.7],[5.7,-19.7],[13.8,4.9],[34.4,58.2]]},{"w":4.5,"pts":[[34.4,58.2],[39.2,75.2]]},{"w":4.5,"pts":[[3.2,-32.7],[-4.3,-46.1],[-21.8,-103.4],[-38.8,-152.7]]},{"w":4.5,"pts":[[-159.4,-124.2],[-85.2,99.1],[-115.3,108.9]]},{"w":4.5,"pts":[[-112.5,17.1],[-212.6,47.7],[-216.5,51.7],[-216.6,57.8],[-206.4,86.1]]},{"w":4.5,"pts":[[-206.4,86.1],[-188.9,81.1]]},{"w":4.5,"pts":[[-241.2,34.1],[-248.8,64.9],[-237.0,100.3],[-224.4,113.2],[-214.2,102.1]]},{"w":4.5,"pts":[[-224.4,113.2],[-226.0,120.2],[-220.9,130.0],[-209.4,146.1],[-205.4,163.5],[-208.2,226.3]]},{"w":4.5,"pts":[[-119.6,-4.3],[-241.2,34.1]]},{"w":4.5,"pts":[[-90.3,83.7],[-3.7,57.1],[-16.1,14.0],[13.8,4.9]]},{"w":4.5,"pts":[[-3.4,123.6],[-9.5,105.6]]},{"w":6,"pts":[[-3.4,123.6],[-1.0,131.8]]},{"w":4.5,"pts":[[76.3,-184.3],[102.6,-98.0]]},{"w":4.5,"pts":[[191.4,-13.2],[278.2,-40.2]]},{"w":4.5,"pts":[[211.6,-19.5],[197.8,-58.6],[187.9,-70.0]]},{"w":4.5,"pts":[[197.8,-58.6],[282.0,-87.2]]},{"w":4.5,"pts":[[283.7,-94.2],[275.2,-117.2],[269.5,-146.6],[258.1,-179.0],[247.7,-216.3],[228.6,-233.2],[212.3,-236.2]]},{"w":4.5,"pts":[[187.2,-90.4],[275.2,-117.2]]},{"w":4.5,"pts":[[172.2,-117.8],[269.5,-146.6]]},{"w":4.5,"pts":[[162.0,-150.4],[258.1,-179.0]]},{"w":4,"pts":[[-112.5,17.1],[-40.9,-3.6],[5.7,-19.7]]},{"w":4,"pts":[[-140.9,-68.4],[-67.9,-91.1],[-21.8,-103.4]]},{"w":1.6,"pts":[[-90.3,83.7],[-16.1,14.0],[-40.9,-3.6]]},{"w":4.5,"pts":[[-115.3,108.9],[-122.1,94.3]]},{"w":1.6,"pts":[[275.2,-117.2],[289.9,-115.8],[294.7,-115.8]]},{"w":3,"pts":[[247.7,-216.3],[277.9,-226.1],[281.3,-228.8]]},{"w":3,"pts":[[170.6,-245.7],[167.2,-243.4],[161.0,-243.2]]},{"w":6,"pts":[[-452.2,-160.7],[-467.9,-156.6],[-481.1,-152.3],[-533.9,-131.7],[-546.4,-132.1],[-558.9,-137.1],[-604.4,-171.7],[-618.6,-171.0]]},{"w":6,"pts":[[-352.4,-142.0],[-372.6,-126.3],[-423.5,-69.8],[-470.7,-4.2]]},{"w":4.5,"pts":[[-399.6,-96.4],[-411.1,-106.3],[-429.5,-88.5],[-419.4,-74.4]]},{"w":4,"pts":[[-618.6,-171.0],[-637.5,-170.2]]},{"w":4.5,"pts":[[-618.6,-171.0],[-657.2,-124.4]]},{"w":4.5,"pts":[[-657.2,-124.4],[-655.3,-108.6],[-603.4,-61.9]]},{"w":6,"pts":[[-470.7,-4.2],[-488.5,20.0],[-497.0,24.5],[-510.5,22.0],[-518.2,19.6]]},{"w":6,"pts":[[-588.2,-41.4],[-582.6,-48.3],[-539.7,-88.3]]},{"w":4.5,"pts":[[189.2,78.7],[185.4,78.3],[181.8,77.0],[178.5,75.1],[176.2,73.1],[174.3,70.7],[172.7,68.1],[171.6,65.0],[171.1,61.7],[171.3,57.6],[172.4,53.6]]},{"w":4.5,"pts":[[206.8,54.5],[207.7,58.3],[207.8,62.1],[207.2,65.1],[206.2,68.0],[204.7,70.6],[202.8,73.0],[200.5,75.0],[197.0,77.1],[193.2,78.3],[189.2,78.7]]},{"w":4.5,"pts":[[191.4,-13.2],[203.9,22.5]]},{"w":4.5,"pts":[[179.0,34.9],[203.9,22.5]]},{"w":4.5,"pts":[[263.8,99.5],[266.0,77.1],[249.5,60.4],[239.0,52.5],[222.0,10.1],[203.9,22.5]]},{"w":4.5,"pts":[[266.0,77.1],[274.1,48.7]]},{"w":4.5,"pts":[[275.9,-6.1],[269.7,-6.6],[222.0,10.1]]},{"w":4.5,"pts":[[181.3,-56.5],[152.5,-41.9],[120.0,-40.3]]},{"w":4.5,"pts":[[-9.5,105.6],[-10.7,101.3],[-46.2,111.3]]},{"w":4.5,"pts":[[-10.7,101.3],[27.2,86.1]]},{"w":6,"pts":[[-1.0,131.8],[2.1,142.2],[-29.3,152.0]]},{"w":6,"pts":[[2.1,142.2],[41.4,135.5],[67.1,126.5],[81.6,121.9],[88.9,139.5]]},{"w":4.5,"pts":[[-188.9,81.1],[-177.0,77.3],[-162.8,72.5],[-147.9,68.3],[-133.7,63.8],[-124.7,89.8],[-122.1,94.3]]},{"w":4.5,"pts":[[-177.0,77.3],[-172.3,91.6],[-158.9,98.6],[-124.7,89.8]]},{"w":4.5,"pts":[[-154.9,97.6],[-162.8,72.5]]},{"w":4.5,"pts":[[-140.6,93.9],[-147.9,68.3]]},{"w":4.5,"pts":[[206.8,54.5],[222.9,71.4],[240.7,95.1]]},{"w":4.5,"pts":[[175.7,48.4],[178.3,45.9],[181.4,44.1],[184.3,42.9],[187.3,42.3],[190.3,42.2],[193.3,42.6],[196.1,43.5],[199.8,45.4],[203.0,48.1],[205.3,51.1],[206.8,54.5]]},{"w":4.5,"pts":[[172.4,53.6],[173.8,50.9],[175.7,48.4]]},{"w":4.5,"pts":[[234.2,40.6],[273.9,27.8]]},{"w":4.5,"pts":[[228.2,25.5],[275.1,9.7]]},{"w":4.5,"pts":[[243.3,55.7],[272.7,47.2]]},{"w":4.5,"pts":[[148.8,83.6],[172.4,53.6]]},{"w":4.5,"pts":[[203.9,22.5],[206.8,54.5]]},{"w":4.5,"pts":[[179.0,34.9],[191.4,-13.2]]},{"w":4.5,"pts":[[175.7,48.4],[179.0,34.9]]},{"w":4.5,"pts":[[240.7,95.1],[189.2,78.7]]},{"w":4.5,"pts":[[-221.5,90.1],[-206.4,86.1]]},{"w":4.5,"pts":[[-115.3,108.9],[-104.9,138.4]]},{"w":4.5,"pts":[[-283.7,-89.2],[-275.5,-64.7],[-241.2,34.1],[-221.5,90.1],[-214.2,102.1],[-200.9,112.3],[-172.8,125.6],[-104.9,138.4],[-62.6,134.9],[-3.4,123.6],[74.5,103.5],[114.2,91.3],[148.8,83.6]]},{"w":6,"pts":[[-283.7,-89.2],[-291.8,-100.8],[-338.6,-124.5],[-352.4,-142.0]]},{"w":7.0,"pts":[[132.2,-221.4],[152.3,-157.7]],"kind":"street"},{"w":7.0,"pts":[[141.5,-211.8],[46.9,-182.0]],"kind":"street"}],"areas":[{"kind":"parking","name":"","sport":"","poly":[[266.3,84.0],[238.8,65.3],[215.2,15.9],[281.3,-10.4],[278.9,38.0]]},{"kind":"pitch","name":"","sport":"","poly":[[-214.9,181.3],[-212.7,167.5],[-215.6,154.3],[-221.2,147.1],[-231.8,130.2],[-243.1,123.5],[-260.5,122.4],[-272.2,127.5],[-282.2,143.6],[-281.5,155.5],[-272.9,180.8],[-224.8,193.0]]},{"kind":"housing","name":"온누리하우스","sport":"","poly":[[-277.0,208.4],[-262.1,218.3],[-255.4,208.5],[-270.4,198.6]]},{"kind":"housing","name":"온누리하우스","sport":"","poly":[[-254.4,215.8],[-250.4,201.7],[-216.6,211.2],[-220.6,225.3]]},{"kind":"housing","name":"온누리하우스","sport":"","poly":[[-200.5,204.6],[-132.3,164.0],[-126.2,174.2],[-194.3,214.8]]},{"kind":"housing","name":"","sport":"","poly":[[-117.3,187.1],[-90.6,176.7],[-94.8,166.1],[-121.5,176.5]]},{"kind":"parking","name":"","sport":"","poly":[[-189.5,79.6],[-188.9,81.1],[-182.0,97.7],[-160.8,103.5],[-122.1,94.3],[-121.2,87.6],[-129.9,59.4]]},{"kind":"parking","name":"","sport":"","poly":[[-85.0,87.5],[-77.5,85.3],[-71.2,106.8],[39.4,74.8],[44.4,91.8],[-61.8,122.6],[-65.1,111.5],[-76.9,114.9]]},{"kind":"parking","name":"","sport":"","poly":[[-62.6,144.3],[-6.2,130.0],[-4.3,137.1],[29.5,125.7],[52.9,124.2],[53.7,127.0],[21.8,138.8],[25.2,149.1],[4.9,154.4],[3.5,150.6],[-56.9,166.9]]},{"kind":"wood","name":"","sport":"","poly":[[129.1,-46.3],[171.5,-48.7],[177.3,-83.7],[176.3,-101.0],[148.4,-112.5],[127.1,-107.2],[116.0,-71.7]]},{"kind":"housing","name":"니고데모하우스","sport":"","poly":[[87.7,-194.5],[108.0,-203.1],[104.6,-216.1],[81.4,-206.5]]},{"kind":"park","name":"생태공원 Eco-Garden","sport":"","poly":[[-194.3,-66.1],[-229.5,-54.3],[-212.9,-3.8],[-167.7,-19.4],[-169.0,-34.5],[-181.8,-29.8]]}],"walks":[{"w":4.5,"pts":[[126.4,-219.6],[146.5,-155.9]]},{"w":4.5,"pts":[[138.0,-223.3],[158.1,-159.5]]},{"w":4.5,"pts":[[143.3,-206.0],[48.8,-176.2]]}],"streetview":{"name":"하용조관–은혜관 사이","views":[{"label":"채플 방향","pos":[134.3,-214.8],"heading":17.5},{"label":"오석관 방향","pos":[140.6,-211.5],"heading":287.5}]}};
+const FLOOR_H = 3.6;
+const $ = id => document.getElementById(id);
+
+// ---------- 낮 / 밤 팔레트 ----------
+const THEMES = {
+  // 바닥은 차분한 지도 색(종이 느낌), 건물만 민트
+  day: {
+    bg: 0xeef0eb, ground: 0xe4e6de, slab: 0xcdd0c6, outline: 0xbfc4ba, casing: 0xd3d6cc,
+    road: 0xffffff, path: 0xf6f6f1, wall: 0x66d6bd, roof: 0x9be8d6, edge: 0x0e8c74,
+    sel: 0x0e8c74, selEdge: 0x05463a, emissive: 0x000000,
+    pitch: 0xc3dbb0, park: 0xd2e2c3, wood: 0xc6d9b4, parking: 0xdadbd4, housing: 0xe0e1da, water: 0xb3d1de,
+    lawn: 0xbcd9a2, turf: 0x9ec78b, track: 0xd9a18c, apron: 0xa5c4bd, court: 0xd2d9a6, key: 0x93b4d4, mark: 0xffffff, brick: 0xcf9c88, tree: 0x8db77a, shelter: 0x8593a0, yard: 0xe0a88e, roofRed: 0xb8808a, slate: 0x7d8a95, glass: 0x8fcbe6, cream: 0xf1ead9, solar: 0x3f4f66, teal2: 0x3f7f80, shade: 0x5d6b70, canopy: 0xb98570, canopyMark: 0x96604f, truss: 0xffffff, teal: 0x9fd0ca, clay: 0xe6c9a8,
+    fillOp: 0.55, roofOp: 0.7, edgeOp: 0.9, sun: 1.5, hemi: 1.15, glow: 0,
+  },
+  // 달빛이 비치는 남색 밤: 바닥·길·건물이 또렷하고 창문에는 불이 켜짐
+  night: {
+    bg: 0x121a30, ground: 0x3b4a66, slab: 0x202b47, outline: 0x5a6c92, casing: 0x2b3855,
+    road: 0x7d8dab, path: 0x5f7093, wall: 0x3f8f99, roof: 0x5cb3b0, edge: 0x9fe6dc,
+    sel: 0x58e0c2, selEdge: 0xf0fffb, emissive: 0x2a7f8c,
+    pitch: 0x46705f, park: 0x44695f, wood: 0x3f6358, parking: 0x43526f, housing: 0x3d4c6a, water: 0x3a6a94,
+    lawn: 0x4a7a5f, turf: 0x4f8a64, track: 0xa5685f, apron: 0x4b7683, court: 0x8a8f68, key: 0x5579ae, mark: 0xe6eeff, brick: 0x9c6a60, tree: 0x4f8a68, shelter: 0x8fa0bd, yard: 0xb07a64, roofRed: 0xa0637a, slate: 0x62739a, glass: 0xf0c27c, cream: 0xcfc6b4, solar: 0x2b3c68, teal2: 0x2f6f86, shade: 0xf0b565, canopy: 0xb58678, canopyMark: 0xd9a48f, truss: 0xb4c2de, teal: 0x4d8291, clay: 0x9a7a5e,
+    fillOp: 0.74, roofOp: 0.84, edgeOp: 0.75, sun: 1.9, hemi: 1.75, glow: 0.1,
+  },
+};
+const SCALARS = ['fillOp', 'roofOp', 'edgeOp', 'sun', 'hemi', 'glow'];
+const COLOR_KEYS = Object.keys(THEMES.day).filter(k => !SCALARS.includes(k));
+const CD = {}, CN = {}, C = {};
+for (const k of COLOR_KEYS) { CD[k] = new THREE.Color(THEMES.day[k]); CN[k] = new THREE.Color(THEMES.night[k]); C[k] = new THREE.Color(); }
+const mixN = k => THEMES.day[k] + (THEMES.night[k] - THEMES.day[k]) * nightK;
+
+const hour = new Date().getHours();
+let theme = hour >= 6 && hour < 19 ? 'day' : 'night';
+let paintT = performance.now();
+let nightK = theme === 'night' ? 1 : 0;
+
+// ---------- 기본 장면 ----------
+const canvas = $('c');
+const stage = $('stage');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+const FULL = Math.min(devicePixelRatio, 1.5);
+let quality = 1, slow = 0;                    // 느린 컴퓨터에서는 움직이는 동안만 해상도를 낮춤
+renderer.setPixelRatio(FULL);
+// 화면이 바뀔 때만 그림: 손을 대거나 무언가 바뀌면 잠깐 깨어남
+let awakeUntil = performance.now() + 3000;
+const wake = (ms = 700) => { awakeUntil = Math.max(awakeUntil, performance.now() + ms); };
+for (const e of ['pointerdown', 'pointerup', 'click', 'wheel', 'keydown', 'input', 'change', 'touchstart', 'touchmove', 'visibilitychange', 'resize', 'focus']) window.addEventListener(e, () => wake(), { capture: true, passive: true });
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = false;        // 높이가 바뀔 때만 다시 계산 → frame()
+let shadowFlat = -1;
+
+const scene = new THREE.Scene();
+const bgColor = new THREE.Color();
+scene.background = bgColor;
+const camera = new THREE.PerspectiveCamera(38, 1, 1, 6000);
+
+const hemi = new THREE.HemisphereLight(0xffffff, 0x7fa39a, 1);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffffff, 1.5);
+sun.position.set(260, 420, 180);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -420, right: 420, top: 420, bottom: -420, near: 10, far: 1400 });
+sun.shadow.bias = -0.0004;
+scene.add(sun);
+
+const MOON = new THREE.Color(0xdbe4ff), SKY = new THREE.Color(0xd0daf8), WHITE = new THREE.Color(0xffffff);
+
+
+const shapeOf = poly => new THREE.Shape(poly.map(([x, y]) => new THREE.Vector2(x, y)));
+
+// ---------- 캠퍼스 판 + 격자 + 외곽선 ----------
+const groundMat = new THREE.MeshLambertMaterial();
+const slabMat = new THREE.MeshLambertMaterial();
+// OSM 캠퍼스 경계 + 그 밖에 있는 서쪽 건물(갈대상자관 등)을 감싸는 영역
+const REGIONS = [DATA.boundary, DATA.ext];
+for (const poly of REGIONS) {
+  const slabGeo = new THREE.ExtrudeGeometry(shapeOf(poly), { depth: 6, bevelEnabled: false });
+  slabGeo.rotateX(-Math.PI / 2);
+  slabGeo.translate(0, -6, 0);
+  const slab = new THREE.Mesh(slabGeo, [groundMat, slabMat]);
+  slab.receiveShadow = true;
+  scene.add(slab);
+}
+
+// 캠퍼스 외곽선: 판 가장자리를 은은하게 (두 영역이 겹치는 안쪽 선은 빼고 바깥만)
+const outlineMat = new THREE.LineBasicMaterial();
+for (const part of DATA.outline) {
+  scene.add(new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints(part.map(([x, y]) => new THREE.Vector3(x, 0.8, -y))), outlineMat));
+}
+
+// ---------- 평면 요소 ----------
+const AREA_ORDER = ['housing', 'wood', 'park', 'parking', 'pitch', 'water'];
+const areaMats = {};
+for (const [i, kind] of AREA_ORDER.entries()) {
+  areaMats[kind] = new THREE.MeshLambertMaterial({ depthWrite: false });
+  const shapes = DATA.areas.filter(a => a.kind === kind).map(a => { const s = shapeOf(a.poly); for (const h of a.holes || []) s.holes.push(new THREE.Path(h.map(([x, y]) => new THREE.Vector2(x, y)))); return s; });
+  if (!shapes.length) continue;
+  const g = new THREE.ShapeGeometry(shapes);
+  g.rotateX(-Math.PI / 2);
+  g.translate(0, 0.1 + i * 0.05, 0);
+  const m = new THREE.Mesh(g, areaMats[kind]);
+  m.receiveShadow = true;
+  m.renderOrder = 2 + i;
+  scene.add(m);
+}
+
+// ---------- 도로 ----------
+function ribbon(lines) {
+  const pos = [], idx = [];
+  for (const { w, pts } of lines) {
+    const base = pos.length / 3;
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+      let dx = b[0] - a[0], dy = b[1] - a[1];
+      const len = Math.hypot(dx, dy) || 1; dx /= len; dy /= len;
+      const nx = -dy * w / 2, ny = dx * w / 2;
+      const [x, y] = pts[i];
+      pos.push(x + nx, 0, -(y + ny), x - nx, 0, -(y - ny));
+      if (i > 0) { const k = base + (i - 1) * 2; idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+const roadMat = new THREE.MeshLambertMaterial({ depthWrite: false, side: THREE.DoubleSide });
+const pathMat = new THREE.MeshLambertMaterial({ depthWrite: false, side: THREE.DoubleSide });
+const walkMat = new THREE.MeshLambertMaterial({ depthWrite: false, side: THREE.DoubleSide });   // 사진 지점 주변 인도
+// 길 테두리: 길보다 조금 넓은 띠를 밑에 깔아 길과 바닥이 또렷이 나뉘게 (지도처럼)
+const casingMat = new THREE.MeshLambertMaterial({ depthWrite: false, side: THREE.DoubleSide });
+const widen = (list, d) => list.map(r => ({ ...r, w: r.w + d }));
+for (const [mat, list, y, order] of [
+  [walkMat, DATA.walks || [], 0.45, 9],
+  [casingMat, widen(DATA.roads.filter(r => r.w < 3), 0.9), 0.47, 9.5],
+  [pathMat, DATA.roads.filter(r => r.w < 3), 0.5, 10],
+  [casingMat, widen(DATA.roads.filter(r => r.w >= 3), 1.4), 0.52, 10.5],
+  [roadMat, DATA.roads.filter(r => r.w >= 3), 0.55, 11],
+]) {
+  if (!list.length) continue;
+  const m = new THREE.Mesh(ribbon(list), mat);
+  m.position.y = y; m.renderOrder = order; m.receiveShadow = true;
+  scene.add(m);
+}
+
+// ---------- 평봉필드·로맨틱잔디: 건물이 아니라 바닥에 그린 그림 (모양은 위성사진 기준) ----------
+const GROUNDS = [];
+const treeGroup = new THREE.Group();
+treeGroup.position.y = 0.6;                   // 2D로 납작해져도 잔디 위에 보이게
+scene.add(treeGroup);
+{
+  let layer = 0;
+  const lay = (kind, geo) => {
+    areaMats[kind] ??= new THREE.MeshLambertMaterial({ depthWrite: false, side: THREE.DoubleSide });
+    const m = new THREE.Mesh(geo, areaMats[kind]);
+    m.position.y = 0.36 + layer * 0.005; m.renderOrder = 8 + layer * 0.05; m.receiveShadow = true; layer++;
+    scene.add(m);
+  };
+  const fill = (kind, ...polys) => lay(kind, new THREE.ShapeGeometry(polys.map(shapeOf)).rotateX(-Math.PI / 2));
+  const draw = (kind, w, ...paths) => lay(kind, ribbon(paths.map(pts => ({ w, pts }))));
+  const arc = (cx, cy, r, a0, a1, n = 40) => Array.from({ length: n + 1 }, (_, i) => { const a = (a0 + (a1 - a0) * i / n) * Math.PI / 180; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; });
+
+  // 로맨틱잔디
+  const lawn = [[-88, 80], [-5, 55], [-17.5, 13], [4, 6.5], [-1, -17], [-4, -33], [-10, -48], [-21, -80], [-27, -98], [-46, -93.5], [-68, -87.3], [-119, -71.5], [-119, -40], [-113, -10], [-106, 14], [-95, 50]];
+  fill('lawn', lawn);
+  fill('brick', arc(-47.5, 43.5, 4, 0, 360).slice(0, -1));
+
+  // 평봉필드: 필드 가운데를 원점으로, s = 짧은 쪽(동), t = 긴 쪽(북)
+  const at = ([s, t]) => [76.55 + s * 0.95 + t * 0.3125, 2.5 - s * 0.3125 + t * 0.95];
+  const P = pts => pts.map(at);
+  const box = (s0, t0, s1, t1) => P([[s0, t0], [s1, t0], [s1, t1], [s0, t1]]);
+  const oval = (r, half) => P([...arc(0, half, r, 0, 180), ...arc(0, -half, r, 180, 360)]);
+  const loop = pts => [...pts, pts[0]];
+  const outer = oval(40, 34.3);
+  fill('track', outer, box(-42.7, -52, -36, 72));
+  fill('apron', oval(35.7, 34.3));
+  // 인조잔디: 안쪽 타원에서 양 끝을 뺀 부분
+  const edge = Math.sqrt(35.7 ** 2 - 13.7 ** 2);
+  fill('turf', P([[-35.7, -34.3], ...arc(0, -34.3, 35.7, 180, 180 + Math.asin(13.7 / 35.7) * 180 / Math.PI, 8), [edge, -48],
+    ...arc(0, -34.3, 35.7, 360 - Math.asin(13.7 / 35.7) * 180 / Math.PI, 360, 8), ...arc(0, 34.3, 35.7, 0, Math.asin(13.7 / 35.7) * 180 / Math.PI, 8), [-edge, 48],
+    ...arc(0, 34.3, 35.7, 180 - Math.asin(13.7 / 35.7) * 180 / Math.PI, 180, 8)]));
+  const L = 45.2, W = 31.5, marks = [loop(box(-W, -L, W, L)), P([[-W, 0], [W, 0]]), P(arc(0, 0, 9.15, 0, 360))];
+  for (const k of [1, -1]) {
+    marks.push(P([[-20.15, k * L], [-20.15, k * (L - 16.5)], [20.15, k * (L - 16.5)], [20.15, k * L]]),
+      P([[-9.15, k * L], [-9.15, k * (L - 5.5)], [9.15, k * (L - 5.5)], [9.15, k * L]]),
+      P([[-3.66, k * L], [-3.66, k * (L + 2)], [3.66, k * (L + 2)], [3.66, k * L]]),
+      P(arc(0, 0, 9.15, 217, 323, 16).map(([x, y]) => [x, k * (L - 11 + y)])));
+  }
+  // 농구 코트 두 면
+  const courts = [], keys = [];
+  for (const c of [58.5, -58.5]) {
+    courts.push(box(-14, c - 7.5, 14, c + 7.5));
+    marks.push(loop(box(-14, c - 7.5, 14, c + 7.5)), P([[0, c - 7.5], [0, c + 7.5]]), P(arc(0, c, 1.8, 0, 360, 20)));
+    for (const k of [1, -1]) { const a = arc(0, 0, 6.75, -90, 90, 20).map(([x, y]) => [k * (x - 12.4), c + y]); const z = P([[-14 * k, c - 6.75], ...a, [-14 * k, c + 6.75]]); keys.push(z); marks.push(z); }
+  }
+  fill('court', ...courts);
+  for (const z of keys) fill('key', z);
+  draw('mark', 0.4, ...marks);
+
+  // 작은 운동장들: 가운데 (cx, cy), 짧은 쪽 방향 (vx, vy)
+  const frame = (cx, cy, vx, vy) => {
+    const n = Math.hypot(vx, vy); vx /= n; vy /= n;
+    const F = pts => pts.map(([s, t]) => [cx + s * vx - t * vy, cy + s * vy + t * vx]);
+    F.box = (s0, t0, s1, t1) => F([[s0, t0], [s1, t0], [s1, t1], [s0, t1]]);
+    return F;
+  };
+  // 농구 코트 선: 가운데 (s, t), 반너비 w, 반길이 l, along = 길이 방향이 s축인지
+  const hoops = (F, s, t, w, l, along) => {
+    const Q = pts => F(pts.map(([a, b]) => (along ? [s + b, t + a] : [s + a, t + b])));
+    const r = w - 0.7, out = [loop(Q([[-w, -l], [w, -l], [w, l], [-w, l]])), Q([[-w, 0], [w, 0]]), Q(arc(0, 0, 1.8, 0, 360, 20))];
+    for (const k of [1, -1]) out.push(Q([[-r, k * l], ...arc(0, 0, r, 180, 360, 20).map(([x, y]) => [x, k * (l - 1.2 + y)]), [r, k * l]]));
+    return out;
+  };
+  const small = [];
+  {                                          // 히딩크 드림필드
+    const F = frame(-112.45, -115.5, 0.954, -0.303), w = 10.4, l = 20.6;
+    fill('turf', F.box(-11.7, -21.8, 11.7, 21.8));
+    small.push(loop(F.box(-w, -l, w, l)), F([[-w, 0], [w, 0]]), F(arc(0, 0, 3, 0, 360, 24)));
+    for (const k of [1, -1]) small.push(F(arc(0, 0, 6.5, 180, 360, 24).map(([x, y]) => [x, k * (l + y)])), F([[-1.5, k * l], [-1.5, k * (l + 1)], [1.5, k * (l + 1)], [1.5, k * l]]));
+  }
+  {                                          // 농구장 두 면
+    const F = frame(-78.7, -120.4, 0.954, -0.303);
+    fill('track', F.box(-17.8, -15.8, 17.8, 15.8));
+    fill('teal', F.box(-16.2, -13.6, -2.4, 13.6), F.box(2.4, -13.6, 16.2, 13.6));
+    small.push(...hoops(F, -9.3, 0, 6.9, 13.6, false), ...hoops(F, 9.3, 0, 6.9, 13.6, false));
+  }
+  {                                          // 테니스장 두 면
+    const F = frame(137, -8.9, 0.972, -0.235);
+    fill('clay', F.box(-16.8, -18.1, 16.8, 18.1));
+    for (const s of [-8, 8]) {
+      small.push(loop(F.box(s - 5.5, -11.9, s + 5.5, 11.9)), F([[s - 4.1, -11.9], [s - 4.1, 11.9]]), F([[s + 4.1, -11.9], [s + 4.1, 11.9]]),
+        F([[s - 4.1, -6.4], [s + 4.1, -6.4]]), F([[s - 4.1, 6.4], [s + 4.1, 6.4]]), F([[s, -6.4], [s, 6.4]]), F([[s - 6.4, 0], [s + 6.4, 0]]));
+    }
+  }
+  draw('mark', 0.3, ...small);
+
+  // 잔디 둘레의 나무
+  const TREES = [[-87.5,70.1,5],[-91.0,62.1,5],[-92.5,54.1,5],[-95.5,46.1,5],[-98.0,37.1,5],[-96.5,30.1,4],[-108.6,9.0,5],[-98.5,6.1,4],[-113.5,-19.9,4],[-116.5,-29.9,4],[-117.5,-39.9,4],[-117.5,-49.9,4],[-119.5,-62.9,5],[1.4,2.3,5],[-2.0,-3.9,5],[-7.3,-8.8,5],[-2.9,-22.5,4],[-6.5,-29.9,5],[-8.5,-37.9,4],[-9.5,-44.4,4],[-15.5,-62.9,4],[-17.5,-69.9,4],[-21.5,-77.9,4],[-32.5,-87.9,5],[-25.5,-89.9,5],[45.5,70.1,6],[42.0,56.1,6],[36.0,44.1,5],[32.5,34.1,4],[28.0,20.1,6],[24.5,9.1,5],[21.5,-1.9,5],[16.5,-15.9,5],[127.5,62.1,4],[131.5,44.1,5],[131.5,34.1,5],[130.5,24.1,5],[82.5,86.1,3],[88.5,84.1,3],[96.5,81.1,3],[102.5,78.1,3],[109.5,76.1,3]];
+  areaMats.tree = new THREE.MeshLambertMaterial();
+  const trees = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), areaMats.tree, TREES.length);
+  TREES.forEach(([x, y, r], i) => trees.setMatrixAt(i, new THREE.Matrix4().makeScale(r * 0.75, r * 0.7, r * 0.75).setPosition(x, r * 0.75, -y)));
+  trees.castShadow = true;
+  treeGroup.add(trees);
+
+  const add = (koName, en, kind, kindEn, alias, aliasEn, fac, facEn, poly, labelAt) => {
+    let A = 0, cx = 0, cy = 0;
+    poly.forEach(([x1, y1], i) => { const [x2, y2] = poly[(i + 1) % poly.length], f = x1 * y2 - x2 * y1; A += f; cx += (x1 + x2) * f; cy += (y1 + y2) * f; });
+    GROUNDS.push({ ground: true, key: koName, koName, name: EN ? en : koName, en, kind: EN ? kindEn : kind, codes: [], alias: EN ? aliasEn : alias, koAlias: [koName, ...alias, ...fac],
+      fac: EN ? facEn : fac, poly, minor: GROUNDS.length > 1, area: Math.abs(A / 2), cx: cx / (3 * A), cz: -cy / (3 * A), labelAt, label: null });
+  };
+  add('평봉필드', 'Pyeongbong Field', '운동장', 'Sports field', ['나눔평봉필드', '평봉'], ['Nanum Pyeongbong Field'], ['축구장', '육상 트랙', '농구 코트 2면'], ['Soccer field', 'Running track', '2 basketball courts'], outer, at([0, 16]));
+  add('로맨틱잔디', 'Romantic Lawn', '잔디밭', 'Lawn', ['로잔'], [], [], [], lawn, [-64, -42]);
+  add('히딩크 드림필드', 'Hiddink Dream Field', '운동장', 'Sports field', ['히딩크', '드림필드'], [], [], [], [[-117, -90.7], [-94.7, -97.7], [-107.9, -139.3], [-130.2, -132.3]], [-112.5, -115.5]);
+  add('농구장', 'Basketball Courts', '운동장', 'Sports field', ['야외 농구장'], [], ['코트 2면'], ['2 courts'], [[-90.7, -99.9], [-56.8, -110.7], [-66.7, -140.9], [-100.5, -130]], [-78.7, -120.4]);
+  add('테니스장', 'Tennis Courts', '운동장', 'Sports field', [], [], ['코트 2면'], ['2 courts'], [[124.9, 12.6], [157.6, 4.7], [149.1, -30.4], [116.4, -22.5]], [137, -8.9]);
+
+  // 정류장: 지붕·기둥·의자만 있는 작은 쉼터. (x, y) = 가운데, (vx, vy) = 길과 나란한 방향 (오른쪽이 뒷벽)
+  areaMats.shelter = new THREE.MeshLambertMaterial();
+  const stop = (koName, en, x, y, vx, vy, alias, aliasEn, rows) => {
+    const g = new THREE.Group(), L = 10, D = 3.6, H = 3.6;
+    const part = (w, h, d, px, py, pz) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), areaMats.shelter); m.position.set(px, py, pz); m.castShadow = true; g.add(m); };
+    part(L, 0.35, D, 0, H, 0);
+    for (const k of [1, -1]) for (const z of [1, -1]) part(0.3, H, 0.3, k * (L / 2 - 0.5), H / 2, z * (D / 2 - 0.4));
+    part(L - 1, 1.3, 0.12, 0, 1.9, D / 2 - 0.4);
+    part(L - 2.5, 0.25, 0.8, 0, 0.8, D / 2 - 1);
+    g.position.set(x, -0.6, -y); g.rotation.y = Math.atan2(vy, vx);
+    treeGroup.add(g);
+    const F = frame(x, y, vx, vy);
+    add(koName, en, '정류장', 'Stop', alias, aliasEn, [], [], F.box(-L / 2, -D / 2, L / 2, D / 2), F([[0, -7]])[0]);
+    Object.assign(GROUNDS.at(-1), { stop: true, rows });
+  };
+  // 위치는 OpenStreetMap의 정류장 좌표 (학교 공식 지도의 정류장 그림과 같은 자리)
+  stop('버스 정류장', 'Bus Stop', 168.6, 44.9, 0.5, -0.866, ['버스정류장', '정류장'], ['Bus station'], [[T('버스', 'Bus'), T('302번 시내버스', 'City bus 302')]]);
+
+  // 학생회관 뒤 야외공연장 마당 (지붕은 아래 건물 쪽에서)
+  const yard = [[15.9, -113.9], [54.3, -125.4], [49, -144.4], [51.1, -158.8], [-0.3, -143.7], [3.6, -129.8], [11.2, -131.9]];
+  fill('yard', yard);
+  add('야외공연장', 'Outdoor Theater', '공연장', 'Theater', ['야공', '학관 야외공연장'], ['Student Union outdoor stage'], [], [], yard, [27, -139]);
+}
+
+// ---------- 건물: 반투명 볼륨 + 선명한 모서리 ----------
+const buildings = [];
+for (const b of DATA.buildings) {
+  const h = b.levels * FLOOR_H;
+  // 학생회관 앞쪽의 둥근 부분은 1층이라 본체에서 빼고 따로 그림
+  const body = b.name === '학생회관' ? b.poly.filter(([x, y]) => !(x > 20 && x < 66 && y > -100)) : b.poly;
+  const geo = new THREE.ExtrudeGeometry(shapeOf(body), { depth: h, bevelEnabled: false });
+  geo.rotateX(-Math.PI / 2);
+  const roof = new THREE.MeshLambertMaterial({ transparent: true });
+  const wall = new THREE.MeshLambertMaterial({ transparent: true });
+  const mesh = new THREE.Mesh(geo, [roof, wall]);
+  mesh.castShadow = mesh.receiveShadow = true;
+  const edgeMat = new THREE.LineBasicMaterial({ transparent: true });
+  mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 25), edgeMat));
+  scene.add(mesh);
+
+  let A = 0, cx = 0, cy = 0;
+  const p = b.poly;
+  for (let i = 0; i < p.length; i++) {
+    const [x1, y1] = p[i], [x2, y2] = p[(i + 1) % p.length];
+    const f = x1 * y2 - x2 * y1;
+    A += f; cx += (x1 + x2) * f; cy += (y1 + y2) * f;
+  }
+  A /= 2; cx /= 6 * A; cy /= 6 * A;
+  const item = { ...b, h, mesh, roof, wall, edgeMat, area: Math.abs(A), cx, cz: -cy, label: null };
+  mesh.userData.item = item;
+  buildings.push(item);
+}
+const named = buildings.filter(b => b.name);
+
+// ---------- 건물 특징: 지붕·탑·유리벽 등 (학교 공식 그림·위성사진 기준, 가볍게) ----------
+for (const b of buildings) { b.deco = []; b.hit = []; b.top = b.h; b.decoEdge = b.edgeMat.clone(); }
+{
+  const deco = (b, k, op = 0.8) => {
+    let d = b.deco.find(d => d.k === k && d.op === op);
+    if (!d) b.deco.push(d = { k, op, m: new THREE.MeshLambertMaterial({ transparent: true, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }) });
+    return d.m;
+  };
+  const put = (b, geo, mat, edges) => {
+    const m = new THREE.Mesh(geo, mat); m.renderOrder = 1; b.mesh.add(m);
+    if (edges) m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 25), b.decoEdge));
+    return m;
+  };
+  // 네모(q = [A, B, C, D], s는 A→B, t는 A→D)의 안쪽 점과 일부분
+  const P = ([A, B, C, D], s, t) => [0, 1].map(i => A[i] * (1 - s) * (1 - t) + B[i] * s * (1 - t) + C[i] * s * t + D[i] * (1 - s) * t);
+  const sub = (q, s0, t0, s1, t1) => [P(q, s0, t0), P(q, s1, t0), P(q, s1, t1), P(q, s0, t1)];
+  const faces = (...list) => {                 // 점 [x, y, z]로 된 면들
+    const pos = [], v = ([x, y, z]) => pos.push(x, z, -y);
+    for (const f of list) for (let i = 1; i < f.length - 1; i++) { v(f[0]); v(f[i]); v(f[i + 1]); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+    return g;
+  };
+  const Z = (p, z) => [p[0], p[1], z];
+  const inside = (poly, x, y) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [a, d] = poly[i], [e, f] = poly[j]; if ((d > y) !== (f > y) && x < (e - a) * (y - d) / (f - d) + a) c = !c; } return c; };
+  const box = (b, q, z0, z1, k, op) => {
+    const g = new THREE.ExtrudeGeometry(shapeOf(q), { depth: z1 - z0, bevelEnabled: false }); g.rotateX(-Math.PI / 2); g.translate(0, z0, 0);
+    return put(b, g, k ? deco(b, k, op) : [b.roof, b.wall], true);
+  };
+  const gable = (b, q, rise, { k = 'roofRed', z = b.h, hip = 0, over = 0.7, op = 0.85 } = {}) => {
+    const L = Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]), W = Math.hypot(q[3][0] - q[0][0], q[3][1] - q[0][1]);
+    const [A, B, C, D] = sub(q, -over / L, -over / W, 1 + over / L, 1 + over / W).map(p => Z(p, z)), r0 = Z(P(q, hip, 0.5), z + rise), r1 = Z(P(q, 1 - hip, 0.5), z + rise);
+    b.top = Math.max(b.top, z + rise * 0.8);
+    return put(b, faces([A, B, r1, r0], [C, D, r0, r1], [D, A, r0], [B, C, r1]), deco(b, k, op), true);
+  };
+  const vault = (b, q, rise, k) => {
+    const n = 10, c = i => { const a = Math.PI * i / n; return [0.5 - Math.cos(a) / 2, b.h + Math.sin(a) * rise]; }, f = [];
+    for (let i = 0; i < n; i++) { const [t0, z0] = c(i), [t1, z1] = c(i + 1); f.push([Z(P(q, 0, t0), z0), Z(P(q, 1, t0), z0), Z(P(q, 1, t1), z1), Z(P(q, 0, t1), z1)]); }
+    for (const s of [0, 1]) f.push(Array.from({ length: n + 1 }, (_, i) => Z(P(q, s, c(i)[0]), c(i)[1])));
+    put(b, faces(...f), deco(b, k, 0.85), true);
+  };
+  const cone = (b, poly, z, rise, k) => { const c = [0, 1].map(i => poly.reduce((a, p) => a + p[i], 0) / poly.length); put(b, faces(...poly.map((p, i) => [Z(p, z), Z(poly[(i + 1) % poly.length], z), Z(c, z + rise)])), deco(b, k, 0.9), true); };
+  const ngon = (x, y, r, n, a0 = 0) => Array.from({ length: n }, (_, i) => [x + r * Math.cos(a0 + i / n * 2 * Math.PI), y + r * Math.sin(a0 + i / n * 2 * Math.PI)]);
+  // 벽 p→q의 바깥쪽에 붙는 판
+  const outward = (b, p, q) => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]); let n = [-(q[1] - p[1]) / l, (q[0] - p[0]) / l]; if (inside(b.poly, (p[0] + q[0]) / 2 + n[0] * 0.6, (p[1] + q[1]) / 2 + n[1] * 0.6)) n = [-n[0], -n[1]]; return n; };
+  const panel = (b, p, q, s0, s1, z0, z1, k, op = 0.8, d = 0.25) => {
+    const n = outward(b, p, q), a = s => [p[0] + (q[0] - p[0]) * s + n[0] * d, p[1] + (q[1] - p[1]) * s + n[1] * d];
+    put(b, faces([Z(a(s0), z0), Z(a(s1), z0), Z(a(s1), z1), Z(a(s0), z1)]), deco(b, k, op));
+  };
+  const rows = (b, p, q, s0, s1, k, n = 3) => { for (let i = 0; i < n; i++) panel(b, p, q, s0, s1, b.h * (i + 0.3) / n, b.h * (i + 0.8) / n, k); };
+  const fins = (b, p, q, step, z1 = b.h) => {
+    const n = outward(b, p, q), N = Math.max(2, Math.round(Math.hypot(q[0] - p[0], q[1] - p[1]) / step)), v = [];
+    for (let i = 0; i <= N; i++) { const x = p[0] + (q[0] - p[0]) * i / N + n[0] * 0.2, y = p[1] + (q[1] - p[1]) * i / N + n[1] * 0.2; v.push(new THREE.Vector3(x, 0, -y), new THREE.Vector3(x, z1, -y)); }
+    b.mesh.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(v), b.decoEdge));
+  };
+  // 옥상 난간: 가장자리를 따라 두른 낮은 벽
+  const parapet = (b, { k, poly = b.poly, z = b.h, up = 1.1, d = 0.9 } = {}) => {
+    const a = poly.reduce((s, [x, y], i) => { const [u, v] = poly[(i + 1) % poly.length]; return s + x * v - u * y; }, 0) > 0 ? 1 : -1, N = poly.length;
+    const nrm = i => { const [x, y] = poly[i], [u, v] = poly[(i + 1) % N], l = Math.hypot(u - x, v - y); return [-(v - y) / l * a, (u - x) / l * a]; };
+    const inner = poly.map(([x, y], i) => { const m = nrm((i + N - 1) % N), n = nrm(i), c = Math.max(0.35, 1 + m[0] * n[0] + m[1] * n[1]); return [x + (m[0] + n[0]) / c * d, y + (m[1] + n[1]) / c * d]; });
+    const s = shapeOf(poly); s.holes.push(new THREE.Path(inner.map(([x, y]) => new THREE.Vector2(x, y))));
+    const g = new THREE.ExtrudeGeometry(s, { depth: up, bevelEnabled: false }); g.rotateX(-Math.PI / 2); g.translate(0, z, 0);
+    put(b, g, k ? deco(b, k, 0.9) : [b.roof, b.wall], true);
+  };
+  const solar = (b, q, z = b.h, lo = 0.5, hi = 2.2) => { const [A, B, C, D] = q; put(b, faces([Z(A, z + hi), Z(B, z + hi), Z(C, z + lo), Z(D, z + lo)]), deco(b, 'solar', 0.9)); };
+  const on = (name, f) => { const b = buildings.find(x => x.name === name); if (b) f(b, b.poly); };
+
+  // ----- 생활관 쪽 -----
+  for (const name of ['산학협력관', '에벤에셀관']) on(name, (b, q) => { gable(b, q, 3.6); gable(b, sub(q, 0.42, -0.07, 0.62, 1.07), 3.9, { z: b.h + 0.8 }); });
+  on('비전관', (b, q) => dorm(b, q, 5)); on('창조관', (b, q) => dorm(b, q, 4.5));
+  function dorm(b, q, rise) {                  // 박공지붕 + 양 끝 덩어리 + 가운데 유리 계단실
+    gable(b, sub(q, 0.12, 0, 0.88, 1), rise);
+    for (const s of [0, 0.87]) gable(b, sub(q, s, -0.03, s + 0.13, 1.03), rise + 0.4, { z: b.h + 0.9 });
+    box(b, sub(q, 0.46, -0.07, 0.54, 0.35), 0, b.h + 3.2); panel(b, P(q, 0.46, -0.07), P(q, 0.54, -0.07), 0.1, 0.55, 0.5, b.h + 2.4, 'glass', 0.9);
+  }
+  on('벧엘관', (b, q) => {
+    for (let i = 0; i < 4; i++) panel(b, q[i], q[(i + 1) % 4], 0, 1, b.h - 3.8, b.h, 'teal2', 0.85);
+    parapet(b, { k: 'teal2', up: 0.9 }); panel(b, q[1], q[2], 0.05, 0.95, 0.3, b.h - 4, 'glass', 0.85);
+    box(b, sub(q, 0.46, -0.08, 0.56, 0.25), 0, b.h + 2.2, 'glass', 0.85);
+  });
+  on('로뎀관', (b, q) => { vault(b, sub(q, 0.02, 0.02, 0.3, 0.98), 3.6, 'roofRed'); vault(b, sub(q, 0.66, 0.02, 0.92, 0.98), 3.6, 'roofRed'); box(b, sub(q, 0.93, -0.06, 1.01, 1.04), 0, b.h + 2.4); box(b, sub(q, 0.34, 0.55, 0.62, 0.95), b.h, b.h + 1.6, 'cream', 0.9); });
+  on('소프트웨어 라운지', b => parapet(b));
+  on('국제관', b => { parapet(b); box(b, sub([[207.9, -174], [248.8, -187.1], [244, -202], [203.2, -188.7]], 0.56, -0.07, 0.72, 0.4), 0, b.h + 2.6); });
+  on('은혜관', b => {
+    const q = [[169.4, -192.9], [215.2, -207.6], [209.9, -224], [164.1, -209.4]];
+    box(b, sub([[155.2, -181.1], [171.6, -186.3], [161.1, -218.7], [144.8, -213.4]], 0, 0, 1, 1), b.h, b.h + 2);
+    parapet(b, { poly: q }); panel(b, q[1], q[2], 0.04, 0.96, 0.3, b.h - 0.3, 'glass', 0.85);
+    for (const [s, t] of [[0.1, 0.12], [0.42, 0.12], [0.74, 0.12], [0.25, 0.55], [0.58, 0.55]]) solar(b, sub(q, s, t, s + 0.2, t + 0.28));
+  });
+  on('복지동', b => {
+    parapet(b); const p = [102.1, -110.7], r = [154.6, -128.8];
+    panel(b, p, r, 0.02, 0.98, b.h * 0.48, b.h - 0.6, 'glass', 0.85); panel(b, p, r, 0.12, 0.62, 0, b.h * 0.38, 'shade', 0.7);
+    panel(b, r, [149.5, -145.5], 0.05, 0.95, b.h * 0.48, b.h - 0.6, 'glass', 0.85); box(b, sub([p, r, [150.8, -140], [98.3, -121.9]], 0.76, 0.25, 0.88, 0.65), b.h, b.h + 3.2);
+  });
+  on('하용조관', b => {                         // 시계탑
+    const q = [[80.7, -158.2], [136.5, -175.8], [130.5, -194.7], [74.7, -177.1]], T = sub(q, 0.87, -0.12, 1.005, 0.28), z = b.h + 4.5;
+    parapet(b); box(b, T, 0, z); cone(b, sub(q, 0.86, -0.15, 1.015, 0.31), z, 5.5, 'roofRed');
+    panel(b, T[0], T[1], 0.35, 0.65, 1, b.h - 1, 'glass', 0.9);
+    const n = outward(b, T[0], T[1]), c = [(T[0][0] + T[1][0]) / 2 + n[0] * 0.3, (T[0][1] + T[1][1]) / 2 + n[1] * 0.3], l = Math.hypot(T[1][0] - T[0][0], T[1][1] - T[0][1]), u = [(T[1][0] - T[0][0]) / l, (T[1][1] - T[0][1]) / l];
+    put(b, faces(ngon(0, 0, 2, 20).map(([x, y]) => [c[0] + u[0] * x, c[1] + u[1] * x, b.h + 1.7 + y])), deco(b, 'cream', 0.98), true);
+    for (const [s0, s1, z0, z1] of [[0.64, 0.8, 0.7, 0.9], [0.64, 0.8, 0.4, 0.58], [0.06, 0.2, 0.62, 0.8], [0.32, 0.46, 0.22, 0.4]]) panel(b, q[0], q[1], s0, s1, b.h * z0, b.h * z1, 'glass', 0.85);
+    panel(b, q[0], q[1], 0.1, 0.84, 0, 5.5, 'shade', 0.6);
+  });
+
+  // ----- 강의동 쪽 -----
+  on('현동홀', b => {                           // 가운데 기둥과 삼각 지붕, 양 끝 탑
+    const q = [[-63.7, 104.8], [28.6, 76], [23.1, 58.7], [-69.2, 87.5]];
+    parapet(b); box(b, sub(q, 0.9, -0.07, 1.02, 0.55), 0, b.h + 3); box(b, sub(q, -0.02, -0.1, 0.08, 0.6), 0, b.h + 3);
+    const s0 = 0.4, s1 = 0.6, e = -0.22, top = b.h - 2.5;
+    box(b, sub(q, s0, e, s1, 0), 0, 0.7, 'cream', 0.95);
+    gable(b, [P(q, s0, e), P(q, s0, 0.2), P(q, s1, 0.2), P(q, s1, e)], 5, { z: top, k: 'cream', op: 0.95, over: 0.5 });
+    for (let i = 0; i < 6; i++) { const [x, y] = P(q, s0 + 0.012 + (s1 - s0 - 0.024) * i / 5, e + 0.05); box(b, ngon(x, y, 0.75, 8), 0.7, top, 'cream', 0.95); }
+    panel(b, q[1], [9.9, 17], 0.42, 0.68, 0, 5.5, 'shade', 0.65);
+  });
+  on('느헤미야홀', b => {
+    const q = [[-204.4, 73.4], [-112.8, 44], [-118.9, 25.3], [-210.5, 54.7]], r = [[-114.6, 96.6], [-97.5, 91.2], [-118.9, 25.3], [-136, 30.8]];
+    parapet(b); box(b, sub(q, -0.01, -0.03, 0.08, 1.03), b.h, b.h + 3); box(b, sub(r, -0.03, -0.03, 1.03, 0.12), b.h, b.h + 2.4); box(b, sub(r, 0.35, 0.86, 1.03, 1.01), b.h, b.h + 2.4);
+    solar(b, sub(q, 0.12, 0.6, 0.7, 0.95)); panel(b, [-114.6, 96.6], [-97.5, 91.2], 0.2, 0.8, 1, b.h - 1, 'glass', 0.85); panel(b, [-129.9, 49.5], [-204.4, 73.4], 0.42, 0.56, 0.5, b.h - 2, 'glass', 0.85);
+  });
+  on('뉴턴홀', b => {                           // 서쪽 둥근 탑, 동쪽 밝은 계단실
+    const t = ngon(-229.9, 21.8, 7.4, 20);
+    parapet(b, { k: 'slate', poly: [[-135.9, -6.6], [-222.5, 23.3], [-222.2, 9.4], [-212.8, 2.3], [-139.8, -21.2]] }); box(b, t, b.h, b.h + 1.6, 'teal2', 0.8); cone(b, ngon(-229.9, 21.8, 8, 20), b.h + 1.6, 5, 'slate');
+    box(b, [[-146.5, -2.9], [-134, -7.2], [-138, -22.4], [-150.6, -17.8]], 0, b.h + 2.4, 'cream', 0.85);
+  });
+  on('올네이션스홀', b => {                     // 남쪽 팔각 강당
+    parapet(b, { k: 'slate' }); box(b, ngon(-247.3, -70.6, 11.5, 8, 0.4), b.h, b.h + 3.4); parapet(b, { poly: ngon(-247.3, -70.6, 11.5, 8, 0.4), z: b.h + 3.4 });
+    panel(b, [-227.7, -70.2], [-234.4, -59.9], 0.05, 0.95, 0.5, b.h - 1, 'glass', 0.9); panel(b, [-236.6, -74.4], [-227.7, -70.2], 0.05, 0.95, 0.5, b.h - 1, 'glass', 0.9);
+  });
+  on('오석관', b => {                           // 큰 회색 지붕과 유리 머리의 쌍탑
+    const q = [[-141.6, -29.1], [-168.7, -106.3], [-190.6, -98.7], [-163.4, -21.7]];
+    gable(b, q, 7.5, { k: 'slate', hip: 0.2, over: 1.2 }); parapet(b, { poly: [[-168.3, -36.4], [-180.8, -31.7], [-192, -63.8], [-179.9, -68]] });
+    for (const s of [0.41, 0.53]) { const t = sub(q, s, -0.08, s + 0.06, 0.16); box(b, t, 0, b.h + 4); box(b, t, b.h + 4, b.h + 7, 'glass', 0.85); }
+    for (const [s0, s1] of [[0.02, 0.39], [0.61, 0.98]]) panel(b, q[0], q[1], s0, s1, b.h - 3.3, b.h - 0.5, 'glass', 0.85);
+  });
+  on('코너스톤홀', (b, q) => { parapet(b, { k: 'cream' }); for (let i = 0; i < 4; i++) fins(b, q[i], q[(i + 1) % 4], 2.6); box(b, sub(q, 0.66, 0.2, 0.88, 0.5), b.h, b.h + 3, 'cream', 0.9); });
+  on('GGDC', (b, q) => { parapet(b); panel(b, q[1], q[2], 0.05, 0.95, b.h - 2.8, b.h - 1, 'glass', 0.85); });
+  on('창업보육센터', b => { parapet(b); box(b, [[-296.4, 28.5], [-290.8, 47], [-277.7, 43.1], [-283.4, 24.1]], b.h, b.h + 3); });
+  on('감사관', (b, q) => { parapet(b); solar(b, sub(q, 0.2, 0.2, 0.7, 0.75)); });
+  on('비전홀', (b, q) => { parapet(b); solar(b, sub(q, 0.3, 0.2, 0.75, 0.8)); rows(b, q[0], q[3], 0.05, 0.95, 'cream'); panel(b, q[2], q[3], 0.4, 0.58, 0, 4.5, 'shade', 0.65); });
+  on('미션홀', (b, q) => { parapet(b); box(b, sub(q, -0.02, -0.02, 1.02, 0.25), b.h, b.h + 2.8); });
+
+  // ----- 북쪽 -----
+  for (const name of ['믿음관', 'IFH4', 'IFH5', 'IFH6', 'IFH7', '사랑관']) on(name, (b, q) => gable(b, q, 2.8));
+  on('IFH1', b => { const q = [[-275.8, 211.5], [-219, 221], [-217.3, 208.5], [-274.5, 200.5]]; parapet(b); box(b, sub(q, 0.28, 0.2, 0.36, 0.9), b.h, b.h + 2.6); box(b, sub(q, 0.58, 0.2, 0.72, 0.75), b.h, b.h + 2.6); });
+  on('IFH9', (b, q) => { parapet(b); box(b, sub(q, 0.45, -0.1, 0.62, 0.4), 0, b.h + 2.8); rows(b, q[0], q[1], 0.66, 0.97, 'glass', 5); rows(b, q[1], q[2], 0.08, 0.92, 'glass', 5); });
+  on('언어교육원', b => { const q = [[44.8, 164.4], [79.3, 153.9], [74, 136.7], [39.5, 147.3]]; parapet(b); box(b, sub(q, 0.4, -0.07, 0.52, 0.45), 0, b.h + 2); panel(b, P(q, 0.4, -0.07), P(q, 0.52, -0.07), 0.2, 0.75, 0.3, b.h + 1, 'shade', 0.85); rows(b, q[1], q[2], 0.04, 0.96, 'glass', 4); });
+  on('효암채플', b => {                         // 서쪽으로 갈수록 높아지는 휜 지붕
+    const q = [[138.9, 137.5], [177.3, 124.6], [171.5, 107.2], [133, 120.1]], n = 14, z = s => b.h + 0.1 + 6 * Math.cos(s * Math.PI / 2), f = [], w = [];
+    for (let i = 0; i < n; i++) { const a = i / n, c = (i + 1) / n; f.push([Z(P(q, a, 0), z(a)), Z(P(q, c, 0), z(c)), Z(P(q, c, 1), z(c)), Z(P(q, a, 1), z(a))]); for (const t of [0, 1]) w.push([Z(P(q, a, t), b.h), Z(P(q, c, t), b.h), Z(P(q, c, t), z(c)), Z(P(q, a, t), z(a))]); }
+    w.push([Z(q[0], b.h), Z(q[3], b.h), Z(q[3], z(0)), Z(q[0], z(0))]);
+    put(b, faces(...f), deco(b, 'cream', 0.92), true); put(b, faces(...w), deco(b, 'cream', 0.75)); b.top = b.h + 4.5;
+    box(b, sub(q, 0.92, 0.3, 1.05, 0.68), 0, b.h + 2.4, 'cream', 0.95); panel(b, q[0], q[1], 0.28, 0.66, 2.5, b.h - 1, 'glass', 0.9);
+  });
+  on('효암채플 별관', b => {                    // 십자가 탑
+    const q = [[106.8, 144.6], [128.3, 138], [124.1, 124.6], [102.6, 131.2]], [x, y] = P(q, 1.08, 0.12), z = b.h + 7;
+    parapet(b); rows(b, q[0], q[1], 0.05, 0.95, 'glass'); rows(b, q[3], q[2], 0.05, 0.95, 'glass');
+    box(b, ngon(x, y, 1.7, 4, 0.5), 0, z, 'cream', 0.95); const c = (x0, x1, z0, z1) => box(b, [[x + x0, y - 0.25], [x + x1, y - 0.25], [x + x1, y + 0.25], [x + x0, y + 0.25]], z0, z1, 'roofRed', 0.95); c(-0.25, 0.25, z, z + 4.5); c(-1.3, 1.3, z + 2.7, z + 3.2);
+  });
+
+  // ----- 그 밖 -----
+  on('포용관', b => { gable(b, [[162.3, -17.5], [157.4, -37.6], [149.2, -35.7], [154.5, -15.6]], 2.2, { k: 'glass', over: 0.2 }); parapet(b, { k: 'glass', up: 0.7 }); });
+  on('갈대상자관', b => {                       // 네 동이 이어진 모양
+    [[[-492.6, -21.5], [-481.3, -33], [-492.9, -44], [-504.4, -33]], [[-477.2, -36], [-464.8, -49.9], [-475.5, -61.4], [-488.6, -48.7]], [[-463.5, -52.8], [-451.9, -63.3], [-464.7, -74], [-474.3, -63.5]], [[-450, -66.9], [-438, -80.4], [-447.3, -92.5], [-460.3, -80.1]]]
+      .forEach((q, i) => { gable(b, q, 4, { k: 'slate' }); if (i % 2) for (const [p, r] of [[q[0], q[1]], [q[2], q[3]]]) panel(b, p, r, 0.02, 0.98, 0.2, b.h - 0.2, 'cream', 0.7); });
+  });
+  on('김영길 그레이스스쿨', b => {
+    parapet(b); box(b, [[-609.4, -166.5], [-576.8, -138.8], [-594.6, -118], [-626.2, -146.6]], b.h, b.h + 2);
+    for (const [p, r] of [[[-626.2, -146.6], [-609.4, -166.5]], [[-609.4, -166.5], [-576.8, -138.8]]]) fins(b, p, r, 4, b.h + 2);
+    panel(b, [-600.7, -104.8], [-580.8, -130.4], 0.02, 0.98, 0.5, b.h * 0.42, 'shade', 0.8); rows(b, [-580.2, -66.6], [-570, -78.8], 0.15, 0.85, 'glass', 4);
+  });
+  on('제네시스랩', b => {                       // 유리벽과 입구 차양
+    const p = [-360.3, -172.2], r = [-333, -181.7], n = outward(b, p, r), o = (s, d) => [p[0] + (r[0] - p[0]) * s + n[0] * d, p[1] + (r[1] - p[1]) * s + n[1] * d];
+    parapet(b); box(b, sub([[-360.3, -172.2], [-333, -181.7], [-349.4, -223.9], [-379.4, -205.7]], 0.2, 0.2, 0.75, 0.7), b.h, b.h + 2.6);
+    panel(b, p, r, 0.04, 0.96, 5, b.h - 0.6, 'glass', 0.85); panel(b, [-304.8, -184.7], [-314.7, -211], 0.04, 0.96, 1, b.h - 0.6, 'glass', 0.85); panel(b, [-360.3, -172.2], [-379.4, -205.7], 0.3, 0.96, 1, b.h - 0.6, 'glass', 0.85);
+    box(b, [o(0.1, 0.3), o(0.9, 0.3), o(0.9, 8), o(0.1, 8)], 4.2, 4.8, 'cream', 0.95); for (const s of [0.12, 0.37, 0.63, 0.88]) box(b, ngon(...o(s, 7.4), 0.35, 6), 0, 4.2, 'cream', 0.95);
+  });
+  on('하늘소리', b => {                         // 네 갈래로 내려오는 휜 지붕
+    const c = [139.3, -69.2], f = [], n = 10;
+    for (let a = 0; a < 4; a++) { const t = Math.PI / 4 + a * Math.PI / 2 - 0.1, u = [Math.cos(t) * 1.15, Math.sin(t)], v = [-u[1], u[0]];
+      const e = (i, k) => { const s = i / n, w = 2.4 + 3.2 * s * s; return [c[0] + u[0] * s * 14.5 + v[0] * w * k, c[1] + u[1] * s * 14.5 + v[1] * w * k, 0.4 + 6 * Math.cos(s * Math.PI / 2)]; };
+      for (let i = 0; i < n; i++) f.push([e(i, -1), e(i + 1, -1), e(i + 1, 1), e(i, 1)]); }
+    put(b, faces(...f), deco(b, 'cream', 0.88)); b.top = 6.8;
+  });
+
+  // ----- 학생회관: 앞쪽 둥근 1층, 모서리 탑, 뒤쪽 야외공연장의 안벽 -----
+  on('학생회관', b => {
+    const q = [[-0.8, -81.4], [85.6, -105.8], [81.5, -120.2], [-4.9, -95.8]], bow = [];
+    for (let i = 0; i <= 16; i++) { const s = i / 16, x = P(q, 0.28 + 0.475 * s, 0), d = 10.5 * Math.sin(s * Math.PI) ** 0.8; bow.push([x[0] + 0.272 * d, x[1] + 0.962 * d]); }
+    const low = box(b, bow, 0, b.h * 0.55); b.hit.push(low);
+    parapet(b, { poly: [[85.6, -105.8], [72.6, -151.3], [58.6, -147.5], [49, -144.4], [54.3, -125.4], [15.9, -113.9], [11.2, -131.9], [3.6, -129.8], [-13.3, -124], [-0.8, -81.4]] });
+    box(b, sub(q, -0.005, -0.05, 0.08, 0.5), 0, b.h + 2.6); box(b, sub(q, 0.92, -0.05, 1.005, 0.5), 0, b.h + 2.6);
+    const inner = [[49, -144.4], [54.3, -125.4], [15.9, -113.9], [11.2, -131.9]];
+    for (let i = 0; i < 3; i++) { panel(b, inner[i], inner[i + 1], 0, 1, 0, b.h + 1, 'cream', 1, 0.3); const N = i === 1 ? 9 : 5; for (let w = 0; w < N; w++) panel(b, inner[i], inner[i + 1], (w + 0.25) / N, (w + 0.75) / N, b.h * 0.6, b.h * 0.85, 'shade', 0.95, 0.45); }
+    for (const [s0, s1] of [[0.08, 0.16], [0.46, 0.54], [0.84, 0.92]]) panel(b, inner[1], inner[2], s0, s1, 0, 3, 'shade', 0.95, 0.45);
+  });
+
+  // 같은 재질끼리 한 덩어리로 합쳐 그리는 횟수를 줄임
+  for (const b of buildings) {
+    const tris = new Map(), lines = [];
+    const take = (m, list, v) => { for (let i = 0; i < list.length; i++) v.push(list[i]); };
+    for (const m of b.mesh.children.slice()) {
+      if (b.hit.includes(m)) continue;
+      if (m.isLineSegments) { if (m.material === b.decoEdge) { take(m, m.geometry.attributes.position.array, lines); b.mesh.remove(m); m.geometry.dispose(); } continue; }
+      if (!m.isMesh || m.renderOrder !== 1) continue;
+      for (const e of m.children) { take(e, e.geometry.attributes.position.array, lines); e.geometry.dispose(); }
+      const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry, P3 = g.attributes.position.array, N3 = g.attributes.normal.array;
+      const parts = Array.isArray(m.material) ? g.groups.map(x => [m.material[x.materialIndex], x.start, x.count]) : [[m.material, 0, P3.length / 3]];
+      for (const [mat, s, c] of parts) { if (!tris.has(mat)) tris.set(mat, [[], []]); const [p, q] = tris.get(mat); for (let i = s * 3; i < (s + c) * 3; i++) { p.push(P3[i]); q.push(N3[i]); } }
+      b.mesh.remove(m); g.dispose();
+    }
+    for (const [mat, [p, q]] of tris) {
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(q, 3));
+      const m = new THREE.Mesh(g, mat); m.renderOrder = 1; b.mesh.add(m);
+    }
+    if (lines.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(lines, 3)); b.mesh.add(new THREE.LineSegments(g, b.decoEdge)); }
+  }
+}
+// ---------- 밤에 켜지는 창문 불빛 ----------
+for (const b of buildings) {
+  const pos = [], col = [], warm = [0xffd27a, 0xffe2a6, 0xffc066].map(c => new THREE.Color(c));
+  let seed = Math.abs(Math.round(b.cx * 7 + b.cz * 13)) + 1;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const bow = (x, y) => x > 20 && x < 66 && y > -100;                    // 학생회관 앞쪽 둥근 1층
+  const ccw = b.poly.reduce((s, [x, y], i) => { const [u, v] = b.poly[(i + 1) % b.poly.length]; return s + x * v - u * y; }, 0) > 0 ? 1 : -1;
+  b.poly.forEach(([x, y], i) => {
+    const [u, v] = b.poly[(i + 1) % b.poly.length], l = Math.hypot(u - x, v - y), n = Math.floor((l - 1.5) / 4.2);
+    if (n < 1 || (b.key === '학생회관' && (i >= 3 && i <= 5 || bow(x, y) || bow(u, v)))) return;     // 야외공연장 안벽에는 이미 창이 있음
+    const dx = (u - x) / l, dy = (v - y) / l, ox = x + dy * ccw * 0.16, oy = y - dx * ccw * 0.16, step = l / n;
+    for (let f = 0; f < b.levels; f++) for (let k = 0; k < n; k++) {
+      const r = rnd(), c = warm[Math.floor(rnd() * 3)];
+      if (r > 0.62) continue;                                            // 불 꺼진 방
+      const m = (k + 0.5) * step, z0 = f * FLOOR_H + 1.1, z1 = z0 + 1.5, p = (s, z) => [ox + dx * (m + s), z, -(oy + dy * (m + s))];
+      pos.push(...p(-1, z0), ...p(1, z0), ...p(1, z1), ...p(-1, z0), ...p(1, z1), ...p(-1, z1));
+      for (let q = 0; q < 6; q++) col.push(c.r, c.g, c.b);
+    }
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  b.win = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));
+  b.win.renderOrder = 0.5; b.win.visible = false; b.mesh.add(b.win);
+}
+
+// ---------- 학생회관 지붕: 뒤쪽 마당을 덮는 네모난 휜 지붕과 철골 기둥 넷 (위성사진·실제 사진 기준) ----------
+const canopy = { b: buildings.find(b => b.name === '학생회관'), mats: [] };
+{
+  const g = new THREE.Group(), C0 = [33, -124.3], U = [0.962, -0.272], V = [0.272, 0.962], HU = 26.7, HV = 28, DEEP = 2.2;
+  // s, t = -1~1 (동서, 남북). 가운데가 높고 네 모서리가 낮음
+  const at = (s, t, dy = 0) => new THREE.Vector3(C0[0] + s * HU * U[0] + t * HV * V[0], 18.5 + 5 * (1 - (s * s + t * t) / 2) + dy, -(C0[1] + s * HU * U[1] + t * HV * V[1]));
+  const skin = (s0, t0, s1, t1, n, mat, dy) => {
+    const pos = [], idx = [];
+    for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) pos.push(...at(s0 + (s1 - s0) * i / n, t0 + (t1 - t0) * j / n, dy).toArray());
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = j * (n + 1) + i; idx.push(k, k + 1, k + n + 1, k + 1, k + n + 2, k + n + 1); }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, mat); g.add(m);
+    return m;
+  };
+  const mat = (kind, op, o = {}) => { const m = areaMats[kind] = new THREE.MeshLambertMaterial({ transparent: true, side: THREE.DoubleSide, forceSinglePass: true, ...o }); canopy.mats.push([m, op]); return m; };
+  skin(-1, -1, 1, 1, 24, mat('canopy', 0.42, { depthWrite: false }), 0).renderOrder = 3;
+  const mark = mat('canopyMark', 0.55, { depthWrite: false });
+  for (const [r, w] of [[0.46, 0.07], [0.2, 0.05]]) for (const q of [[-r, r - w, r, r], [-r, -r, r, -r + w], [-r, -r + w, -r + w, r - w], [r - w, -r + w, r, r - w]]) skin(...q, 8, mark, 0.08).renderOrder = 4;
+  // 가장자리 철골과 기둥
+  const seg = [], line = (a, b) => seg.push(a, b), N = 14;
+  for (const e of [k => [k, -1], k => [1, k], k => [k, 1], k => [-1, k]]) for (let i = 0; i < N; i++) {
+    const a = e(-1 + 2 * i / N), c = e(-1 + 2 * (i + 1) / N), mid = e(-1 + 2 * (i + 0.5) / N), inn = ([s, t]) => at(s * 0.95, t * 0.95, -DEEP);
+    line(at(...a), at(...c)); line(inn(a), inn(c)); line(at(...a), inn(mid)); line(inn(mid), at(...c));
+  }
+  for (const s of [-0.72, 0.72]) for (const t of [-0.73, 0.73]) {
+    const top = at(s, t, -0.1), y0 = t > 0 ? canopy.b.h : 0, w = 1.1, n = t > 0 ? 3 : 7, y = i => y0 + (top.y - y0) * i / n;
+    const c = [[-w, -w], [w, -w], [w, w], [-w, w]].map(([a, b]) => i => new THREE.Vector3(top.x + a * U[0] + b * V[0], y(i), top.z - a * U[1] - b * V[1]));
+    c.forEach((p, k) => { const q = c[(k + 1) % 4]; line(p(0), p(n)); for (let i = 0; i < n; i++) { line(p(i + 1), q(i + 1)); line(i % 2 ? p(i) : q(i), i % 2 ? q(i + 1) : p(i + 1)); } });
+  }
+  const trussMat = areaMats.truss = new THREE.LineBasicMaterial({ transparent: true });
+  canopy.mats.push([trussMat, 0.95]);
+  g.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(seg), trussMat));
+  canopy.b.top = 22;
+  canopy.b.mesh.add(g);                      // 건물과 함께 2D에서 납작해짐
+}
+// 평면도 편집기와 같은 규칙의 건물 키 (같은 이름이 둘이면 "이름#2")
+{
+  const count = {};
+  for (const b of buildings) { const n = b.name || '이름 없는 건물'; count[n] = (count[n] || 0) + 1; b.key = count[n] > 1 ? `${n}#${count[n]}` : n; }
+}
+for (const b of buildings) {
+  b.koName = b.name;
+  if (!EN || !b.name) continue;              // 영어: 화면에 쓰는 이름을 영어로 (한글 이름으로도 검색됨)
+  b.name = b.en || ({ '산학협력관': 'Industry-Academic Cooperation Hall' })[b.koName] || b.koName;
+  b.koAlias = [b.koName, ...b.alias, ...b.fac];
+  b.alias = b.alias.map(tr); b.fac = b.fac.map(tr);
+}
+const byKey = Object.fromEntries([...GROUNDS, ...buildings].map(b => [b.key, b]));
+let PLANS = {};                            // floorplans.json의 buildings
+let pendingOpen = null;                    // 주소로 지정된, 화면 준비 후 열 건물
+let planView = null;                       // 지금 보여 주는 평면도 { b, level, hi }
+const floorName = l => (EN ? (l > 0 ? `${l}F` : `B${-l}`) : l > 0 ? `${l}층` : `지하 ${-l}층`);
+
+// 선택한 건물 바닥에 퍼지는 고리
+const ringMat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
+const ring = new THREE.Mesh(new THREE.RingGeometry(0.94, 1, 96).rotateX(-Math.PI / 2), ringMat);
+ring.position.y = 0.9; ring.renderOrder = 20; ring.visible = false;
+scene.add(ring);
+
+// ---------- 색 (매 프레임 낮↔밤 사이를 보간) ----------
+let selected = null, hovered = null;
+function paint() {
+  for (const k of COLOR_KEYS) C[k].copy(CD[k]).lerp(CN[k], nightK);
+  bgColor.copy(C.bg);
+  groundMat.color.copy(C.ground); slabMat.color.copy(C.slab);
+  outlineMat.color.copy(C.outline); casingMat.color.copy(C.casing);
+  for (const k in areaMats) areaMats[k].color.copy(C[k]);
+  roadMat.color.copy(C.road); pathMat.color.copy(C.path); walkMat.color.copy(C.path);
+  hemi.intensity = mixN('hemi'); sun.intensity = mixN('sun');
+  sun.color.copy(WHITE).lerp(MOON, nightK); hemi.color.copy(WHITE).lerp(SKY, nightK);
+  const fillOp = mixN('fillOp'), roofOp = mixN('roofOp'), edgeOp = mixN('edgeOp'), glow = mixN('glow');
+  for (const b of buildings) {
+    const sel = b === selected, hov = b === hovered;
+    b.wall.color.copy(sel ? C.sel : C.wall);
+    b.roof.color.copy(sel ? C.sel : C.roof);
+    const inside = sel && planView?.b === b;   // 평면도를 볼 때는 건물을 거의 투명하게
+    b.wall.opacity = inside ? 0.12 : sel ? 0.85 : Math.min(1, fillOp + (hov ? 0.2 : 0));
+    b.roof.opacity = inside ? 0.04 : sel ? 0.92 : Math.min(1, roofOp + (hov ? 0.2 : 0));
+    for (const m of [b.wall, b.roof]) { m.emissive.copy(C.emissive); m.emissiveIntensity = sel ? glow * 1.6 : glow; }
+    b.edgeMat.color.copy(sel ? C.selEdge : C.edge);
+    b.edgeMat.opacity = edgeOp;
+    b.win.visible = nightK > 0.02 && flat > 0.05; b.win.material.opacity = nightK * (inside ? 0.06 : 0.95);
+    b.decoEdge.color.copy(b.edgeMat.color); b.decoEdge.opacity = inside ? edgeOp * 0.15 : edgeOp;
+    for (const d of b.deco) { d.m.color.copy(C[d.k]); if (d.k === 'cream') d.m.emissive.copy(d.m.color).multiplyScalar(0.3); if (d.k === 'glass' || d.k === 'shade') d.m.emissive.copy(d.m.color).multiplyScalar(0.22 * nightK); if (sel) d.m.color.lerp(C.sel, 0.25); d.m.opacity = inside ? d.op * 0.12 : d.op; }
+  }
+  for (const [m, op] of canopy.mats) m.opacity = planView?.b === canopy.b ? op * 0.16 : op;   // 평면도를 볼 때는 지붕도 거의 투명하게
+  ringMat.color.copy(C.sel);
+}
+
+function setTheme(t) {
+  theme = t;
+  document.documentElement.dataset.theme = t;
+  $('tDay').setAttribute('aria-pressed', t === 'day');
+  $('tNight').setAttribute('aria-pressed', t === 'night');
+}
+setTheme(theme);
+$('tDay').onclick = () => setTheme('day');
+$('tNight').onclick = () => setTheme('night');
+
+// ---------- 이름표 ----------
+const labelsEl = $('labels');
+let showLabels = true;
+for (const b of named) {
+  const el = document.createElement('div');
+  el.className = 'lab hide';
+  el.textContent = b.name;
+  el.addEventListener('click', () => select(b));
+  labelsEl.appendChild(el);
+  b.label = { el, w: 0, h: 0 };
+}
+for (const g of GROUNDS) {
+  const el = document.createElement('div');
+  el.className = 'lab ground hide'; el.textContent = g.name;
+  el.addEventListener('click', () => select(g));
+  labelsEl.appendChild(el);
+  g.label = { el, w: 0, h: 0 };
+}
+// 바닥 이름: 그 자리에만 적고, 다른 이름표와 겹치면 숨김
+function placeGroundLabels(W, H, placed, minor) {
+  for (const g of GROUNDS) {
+    if ((g.minor && g !== selected) !== minor) continue;
+    const L = g.label;
+    if (!L.w) { L.w = L.el.offsetWidth; L.h = L.el.offsetHeight; }
+    tmp.set(g.labelAt[0], 0.5, -g.labelAt[1]).project(camera);
+    const x = (tmp.x + 1) / 2 * W - L.w / 2, y = (1 - tmp.y) / 2 * H - L.h / 2;
+    const r = { l: x - 2, r: x + L.w + 2, t: y - 2, b: y + L.h + 2 };
+    const off = !showLabels || tmp.z > 1 || r.r < 0 || r.l > W || r.b < 0 || r.t > H || placed.some(q => r.l < q.r && r.r > q.l && r.t < q.b && r.b > q.t);
+    L.el.classList.toggle('hide', off);
+    if (off) continue;
+    placed.push(r);
+    L.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+  }
+}
+const labelOrder = [...named].sort((a, b) => b.area - a.area);
+let meRect = null;                         // 내 위치 핀이 차지하는 화면 영역 (이름표가 피해 감)
+const LEAD = 12;
+const tmp = new THREE.Vector3();
+function updateLabels() {
+  const W = stage.clientWidth, H = stage.clientHeight;
+  const placed = meRect ? [meRect] : [];
+  placeRouteTags(W, H, placed);
+  placePlanLabels(W, H, placed);
+  placeGroundLabels(W, H, placed, false);
+  const order = selected?.name && !selected.ground ? [selected, ...labelOrder.filter(b => b !== selected)] : labelOrder;
+  for (const b of order) {
+    const L = b.label;
+    if (!showLabels) { L.el.classList.add('hide'); continue; }
+    if (!L.w) { L.w = L.el.offsetWidth; L.h = L.el.offsetHeight; }
+    tmp.set(b.cx, b.top * flat + 0.5, b.cz).project(camera);
+    if (tmp.z > 1) { L.el.classList.add('hide'); continue; }
+    const ax = (tmp.x + 1) / 2 * W, ay = (1 - tmp.y) / 2 * H;
+    // 위 → 아래 → 오른쪽 → 왼쪽 순서로 빈자리를 찾고, 다 막히면 숨김 (확대하면 다시 보임)
+    const spots = [
+      ['', ax - L.w / 2, ay - LEAD - L.h],
+      ['pos-b', ax - L.w / 2, ay + LEAD],
+      ['pos-r', ax + 6, ay - L.h / 2],
+      ['pos-l', ax - 6 - L.w, ay - L.h / 2],
+    ];
+    let found = null;
+    for (const [cls, x, y] of spots) {
+      const r = { l: x - 3, r: x + L.w + 3, t: y - 3, b: y + L.h + 3 };
+      if (r.r < 0 || r.l > W || r.b < 0 || r.t > H) continue;
+      if (placed.some(q => r.l < q.r && r.r > q.l && r.t < q.b && r.b > q.t)) continue;
+      found = [cls, x, y, r]; break;
+    }
+    if (!found) { L.el.classList.add('hide'); continue; }
+    const [cls, x, y, r] = found;
+    placed.push(r);
+    if (L.pos !== cls) { L.el.classList.remove('pos-b', 'pos-r', 'pos-l'); if (cls) L.el.classList.add(cls); L.pos = cls; }
+    L.el.classList.remove('hide');
+    L.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+  }
+  placeGroundLabels(W, H, placed, true);
+}
+
+// ---------- 조작 ----------
+// 한 손가락(왼쪽 버튼) 끌기 = 이동, 두 손가락 = 회전·확대, 마우스 오른쪽 버튼 끌기 = 회전, 휠 = 확대
+const HINT = matchMedia('(pointer: coarse)').matches ? T('한 손가락: 이동 · 두 손가락: 회전·확대', 'One finger: move · Two fingers: rotate and zoom') : T('드래그: 이동 · 두 손가락 좌우(오른쪽 버튼 드래그): 회전 · 핀치·휠: 확대', 'Drag: move · Swipe sideways or right-drag: rotate · Pinch or wheel: zoom');
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.dampingFactor = 0.25;
+controls.minDistance = 30;
+controls.maxDistance = 1800;
+controls.maxPolarAngle = THREE.MathUtils.degToRad(74);
+controls.enablePan = true;
+controls.screenSpacePanning = false;         // 땅을 따라 이동
+controls.zoomToCursor = true;
+controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
+controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
+$('hint').textContent = HINT;
+
+const VIEW3D = { polar: 0.95, azim: -0.25, fit: 1.35 };
+const VIEW2D = { polar: 0.0001, azim: 0, fit: 1.08 };
+const EXT = (() => {
+  const all = [...DATA.boundary, ...DATA.ext];
+  const xs = all.map(p => p[0]), ys = all.map(p => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  return { w: x1 - x0, d: y1 - y0, x0, x1, z0: -y1, z1: -y0, center: new THREE.Vector3((x0 + x1) / 2, 0, -(y0 + y1) / 2) };
+})();
+function fitDist(v) {
+  const vf = THREE.MathUtils.degToRad(camera.fov) / 2;
+  const hf = Math.atan(Math.tan(vf) * camera.aspect);
+  return Math.max(EXT.d / 2 / Math.tan(vf), EXT.w / 2 / Math.tan(hf)) * v.fit;
+}
+const posFrom = (target, polar, azim, dist) => new THREE.Vector3().setFromSphericalCoords(dist, polar, azim).add(target);
+const angles = () => {
+  const s = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
+  // 화면 크기를 알기 전(카메라가 아직 원점)에는 기본 시점 값을 돌려줌
+  return s.radius > 1 ? s : new THREE.Spherical(fitDist(VIEW3D) || 800, VIEW3D.polar, VIEW3D.azim);
+};
+
+let mode = '3d', flat = 1, flatTarget = 1, tween = null;
+const ease = t => 1 - Math.pow(1 - t, 3);
+function flyTo(target, position, ms = 700) {
+  tween = { t0: performance.now(), ms, from: { t: controls.target.clone(), p: camera.position.clone() }, to: { t: target, p: position } };
+  controls.enabled = false;
+}
+
+const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const ray = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+function setNdc(e) {
+  const r = canvas.getBoundingClientRect();
+  ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+}
+function zoomAt(e, factor) {
+  const s = angles();
+  const r1 = THREE.MathUtils.clamp(s.radius * factor, controls.minDistance, controls.maxDistance);
+  const k = r1 / s.radius;
+  setNdc(e);
+  const p = ray.ray.intersectPlane(groundPlane, new THREE.Vector3()) ?? controls.target.clone();
+  // 하늘 쪽을 가리키면 너무 먼 곳이 잡히므로 제한
+  p.sub(controls.target).clampLength(0, s.radius * 1.5).add(controls.target);
+  const offset = camera.position.clone().sub(controls.target);
+  controls.target.sub(p).multiplyScalar(k).add(p);
+  camera.position.copy(controls.target).add(offset.multiplyScalar(k));
+}
+// 카메라를 대상 주위로 돌리고 기울임 (dTheta: 좌우 회전, dPhi: 기울기, 라디안)
+function orbitBy(dTheta, dPhi) {
+  const s = angles();
+  s.theta += dTheta;
+  if (mode === '3d') s.phi = THREE.MathUtils.clamp(s.phi + dPhi, 0.0001, controls.maxPolarAngle);
+  camera.position.copy(posFrom(controls.target, s.phi, s.theta, s.radius));
+  camera.lookAt(controls.target);
+}
+// 휠·터치패드 확대: OrbitControls 대신 직접 처리 (이름표 위에서도 되고, 터치패드의 작은 값도 충분히 반영)
+// 터치패드 핀치는 ctrlKey가 켜진 작은 값으로, 두 손가락 밀기와 마우스 휠은 보통 값으로 들어옴
+let wheelLast = 0, wheelAxis = 'y', wheelZoom = 0, wheelAt = null;         // 아직 화면에 반영하지 않은 확대량(로그), 커서 위치
+stage.addEventListener('wheel', e => {
+  e.preventDefault();                      // 브라우저 화면 확대·페이지 스크롤 막기
+  e.stopPropagation();
+  if (e.target.closest('.angle, .tools, .compass')) return;
+  if (tween) { tween = null; controls.enabled = true; }   // 이동 중이어도 바로 확대
+  // 터치패드 두 손가락을 좌우로 밀면 회전 (한 번의 동작은 회전이나 확대 중 하나로만)
+  const now = performance.now();
+  if (now - wheelLast > 160 || e.ctrlKey) wheelAxis = !e.ctrlKey && Math.abs(e.deltaX) > Math.abs(e.deltaY) ? 'x' : 'y';
+  wheelLast = now;
+  if (wheelAxis === 'x') { orbitBy(THREE.MathUtils.clamp(e.deltaX * 0.0035, -0.2, 0.2), 0); return; }
+  const px = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1);
+  const d = THREE.MathUtils.clamp(px * (e.ctrlKey ? 0.018 : 0.003), -0.35, 0.35);
+  if (d * wheelZoom < 0) wheelZoom = 0;    // 방향을 바꾸면 바로 따라감
+  wheelZoom = THREE.MathUtils.clamp(wheelZoom + d, -1.2, 1.2);
+  wheelAt = { clientX: e.clientX, clientY: e.clientY };
+}, { capture: true, passive: false });
+function applyWheelZoom() {
+  if (!wheelZoom) return;
+  const d = Math.abs(wheelZoom) < 0.003 ? wheelZoom : wheelZoom * 0.35;
+  wheelZoom -= d;
+  zoomAt(wheelAt, Math.exp(d));
+}
+
+// 휴대폰: 두 손가락을 비틀면 지도도 같이 돎 (확대하다 살짝 틀어진 것은 무시)
+const fingers = new Map();
+let twist = null;
+const fingerAngle = () => { const [a, b] = [...fingers.values()]; return Math.atan2(b[1] - a[1], b[0] - a[0]); };
+const endFinger = e => { fingers.delete(e.pointerId); twist = null; };
+canvas.addEventListener('pointerdown', e => {
+  if (e.pointerType !== 'touch') return;
+  fingers.set(e.pointerId, [e.clientX, e.clientY]);
+  twist = fingers.size === 2 ? { last: fingerAngle(), sum: 0, on: false } : null;
+});
+canvas.addEventListener('pointermove', e => {
+  if (!fingers.has(e.pointerId)) return;
+  fingers.set(e.pointerId, [e.clientX, e.clientY]);
+  if (!twist || tween) return;
+  const a = fingerAngle(), d = Math.atan2(Math.sin(a - twist.last), Math.cos(a - twist.last));
+  twist.last = a; twist.sum += d;
+  if (!twist.on && Math.abs(twist.sum) > 0.15) twist.on = true;
+  else if (twist.on) orbitBy(d, 0);
+});
+for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, endFinger);
+
+// macOS Safari: 두 손가락 돌리기(rotate)·핀치 제스처를 그대로 반영
+let gestureBase = null;
+stage.addEventListener('gesturestart', e => { e.preventDefault(); gestureBase = { rot: 0, scale: 1 }; });
+stage.addEventListener('gesturechange', e => {
+  e.preventDefault();
+  if (!gestureBase || tween) return;
+  orbitBy(THREE.MathUtils.degToRad(e.rotation - gestureBase.rot), 0);
+  zoomAt(e, gestureBase.scale / e.scale);
+  gestureBase = { rot: e.rotation, scale: e.scale };
+});
+stage.addEventListener('gestureend', e => { e.preventDefault(); gestureBase = null; });
+
+// ---------- 각도 ----------
+const tilt = $('tilt'), tiltOut = $('tiltOut');
+let tiltDragging = false;
+tilt.addEventListener('pointerdown', () => (tiltDragging = true));
+window.addEventListener('pointerup', () => (tiltDragging = false));
+tilt.addEventListener('input', () => {
+  const deg = +tilt.value;
+  if (mode === '2d' && deg > 2) setMode('3d', false);
+  const s = angles();
+  camera.position.copy(posFrom(controls.target, Math.max(0.0001, THREE.MathUtils.degToRad(deg)), s.theta, s.radius));
+  tiltOut.textContent = deg + '°';
+});
+function rotate(deg) {
+  const s = angles();
+  flyTo(controls.target.clone(), posFrom(controls.target, s.phi, s.theta + THREE.MathUtils.degToRad(deg), s.radius), 450);
+}
+$('rotL').onclick = () => rotate(-45);
+$('rotR').onclick = () => rotate(45);
+$('compass').onclick = () => {
+  const s = angles();
+  flyTo(controls.target.clone(), posFrom(controls.target, s.phi, 0, s.radius), 500);
+};
+
+function setMode(m, move = true) {
+  mode = m;
+  $('v3').setAttribute('aria-pressed', m === '3d');
+  $('v2').setAttribute('aria-pressed', m === '2d');
+  // 2D에서는 기울기를 고정하고 끌면 위에서 본 채로 돌기만 함
+  controls.minPolarAngle = m === '3d' ? 0 : VIEW2D.polar;
+  controls.maxPolarAngle = m === '3d' ? THREE.MathUtils.degToRad(74) : VIEW2D.polar;
+  flatTarget = m === '3d' ? 1 : 0.04;
+  if (!move) return;
+  const s = angles();
+  const t = controls.target.clone();
+  flyTo(t, posFrom(t, m === '2d' ? VIEW2D.polar : VIEW3D.polar, s.theta, Math.max(s.radius, 200)));
+}
+$('v3').onclick = () => mode !== '3d' && setMode('3d');
+$('v2').onclick = () => mode !== '2d' && setMode('2d');
+function resetView() {
+  const v = mode === '3d' ? VIEW3D : VIEW2D;
+  flyTo(EXT.center.clone(), posFrom(EXT.center, v.polar, v.azim, fitDist(v)));
+}
+$('reset').onclick = () => { select(null); resetView(); };
+$('tLabels').onclick = e => {
+  showLabels = !showLabels;
+  e.currentTarget.textContent = showLabels ? T('이름 숨기기', 'Hide names') : T('이름 보기', 'Show names');
+  e.currentTarget.setAttribute('aria-pressed', showLabels);
+};
+
+// ---------- 선택 ----------
+function select(b, opt = {}) {
+  selected = b;
+  for (const n of [...named, ...GROUNDS]) n.label.el.classList.toggle('sel', n === b);
+  renderList();
+  ring.visible = !!b && !b.ground;
+  if (!b) { $('info').classList.remove('on'); clearPlan(); return; }
+  // 평면도가 있으면 층을 골라 건물 안을 보여 줌
+  const floors = planFloors(b);
+  if (floors.length) {
+    const lv = opt.level ?? (planView?.b === b ? planView.level : floors.includes(1) ? 1 : floors[0]);
+    showFloor(b, lv, opt.hi);
+  } else clearPlan();
+  ring.visible = !planView && !b.ground;
+  if (b.ground) $('iPlan').replaceChildren(); else renderPlanUI(b);
+  ring.position.x = b.cx; ring.position.z = b.cz;
+  ring.userData.r = Math.sqrt(b.area) * 0.8;
+  ring.userData.t0 = performance.now();
+  $('iName').textContent = b.name || T('이름 정보 없음', 'Unnamed building');
+  $('iKind').textContent = [tr(b.kind) || T('건물', 'Building'), EN ? b.koName : b.en].filter(Boolean).join(' · ');
+  const rows = [];
+  if (b.alias.length && !b.stop) rows.push([T('다른 이름', 'Also called'), b.alias.join(', ')]);
+  if (b.codes.length) rows.push([T('약자', 'Code'), b.codes.join(', ')]);
+  if (b.fac.length) rows.push([b.ground ? T('시설', 'Facilities') : T('안에 있는 곳', 'Inside'), b.fac.join(', ')]);
+  if (!b.ground) rows.push([T('높이', 'Height'), b.levelsKnown ? T(`${b.levels}층`, `${b.levels} floors`) : T(`약 ${b.levels}층 (추정)`, `About ${b.levels} floors (estimate)`)]);
+  if (b.stop) rows.push(...b.rows);
+  else rows.push([b.ground ? T('넓이', 'Area') : T('바닥 면적', 'Footprint'), `${T('약', 'About')} ${b.ground ? (Math.round(b.area / 100) * 100).toLocaleString() : Math.round(b.area / 10) * 10}㎡`]);
+  if (!b.name) rows.push(['', T('OpenStreetMap에 이름이 없는 건물입니다.', 'This building has no name in OpenStreetMap.')]);
+  const dl = $('iDl');
+  dl.replaceChildren(...rows.flatMap(([k, v]) => {
+    const dt = document.createElement('dt'), dd = document.createElement('dd');
+    dt.textContent = k; dd.textContent = v;
+    return [dt, dd];
+  }));
+  $('info').classList.add('on');
+  const s = angles();
+  const spot = opt.hi && planView?.at;
+  const t = new THREE.Vector3(spot ? spot[0] : b.cx, planView ? floorY(planView.level) : 0, spot ? -spot[1] : b.cz);
+  const dist = b.ground ? Math.min(s.radius, THREE.MathUtils.clamp(Math.sqrt(b.area) * 3.5, 170, 330)) : spot ? Math.min(s.radius, 95) : Math.min(s.radius, Math.max(planView ? 140 : 220, Math.sqrt(b.area) * (planView ? 4.5 : 7)));
+  // 건물 안을 볼 때는 위에서 내려다보는 각도로
+  const polar = mode === '2d' ? VIEW2D.polar : planView ? Math.min(Math.max(s.phi, 0.35), 0.75) : Math.max(s.phi, 0.5);
+  flyTo(t, posFrom(t, polar, s.theta, dist));
+}
+
+// ---------- 평면도 (평면도 편집기에서 만든 floorplans.json) ----------
+const PLAN_CATS = {
+  class: [T('강의실', 'Classroom'), '#3a86c8'], lab: [T('실습실·연구실', 'Lab'), '#7a5cc0'], office: [T('사무실', 'Office'), '#5b8c80'],
+  food: [T('식당·카페', 'Food and cafe'), '#d0812c'], store: [T('편의시설', 'Amenities'), '#c29b1e'], rest: [T('화장실', 'Restroom'), '#2a9d8f'],
+  stair: [T('계단', 'Stairs'), '#8a8f98'], elev: [T('엘리베이터', 'Elevator'), '#6c7580'], door: [T('출입구', 'Entrance'), '#d9573f'], exit: [T('비상구', 'Emergency exit'), '#2e9e5b'],
+  read: [T('도서관·열람실', 'Library and study'), '#4c7a3f'],
+  water: [T('정수기', 'Water'), '#3aa0d8'], vend: [T('자판기', 'Vending machine'), '#b8742a'], etc: [T('기타', 'Other'), '#94a39d'],
+};
+// 편집기와 같은 시설 아이콘 (12×12)
+const PLAN_ICONS = {
+  stair: { d: 'M1.5 10.5h2.5V8h2.5V5.5H9V3h1.5', stroke: true },
+  elev:  { d: 'M3.6 5.2L6 2.2l2.4 3zM3.6 6.8L6 9.8l2.4-3z' },
+  rest:  { d: 'M6 1.6a1.15 1.15 0 1 1 0 2.3a1.15 1.15 0 1 1 0-2.3zM4.1 5h3.8l-.5 3.1h-.8V11H5.4V8.1h-.8z' },
+  door:  { d: 'M2 1.5h5v9H2zM7 6h3.5M9 4.4L10.6 6 9 7.6', stroke: true },
+  exit:  { d: 'M1.5 1.5h4.5v9H1.5zM6 6h4.5M9 4.4L10.6 6 9 7.6', stroke: true },
+  water: { d: 'M6 1.6c2 2.6 3 4.2 3 5.6a3 3 0 0 1-6 0c0-1.4 1-3 3-5.6z', stroke: true },
+  vend:  { d: 'M2.6 1.5h6.8v9H2.6zM4 3h4v3H4zM4 8h2', stroke: true },
+};
+function iconSvg(cat) {
+  const ic = PLAN_ICONS[cat];
+  if (!ic) return null;
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  s.setAttribute('viewBox', '0 0 12 12');
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  p.setAttribute('d', ic.d);
+  if (ic.stroke) { p.setAttribute('fill', 'none'); p.setAttribute('stroke', '#fff'); p.setAttribute('stroke-width', '1.4'); p.setAttribute('stroke-linejoin', 'round'); p.setAttribute('stroke-linecap', 'round'); }
+  else p.setAttribute('fill', '#fff');
+  s.appendChild(p);
+  return s;
+}
+const catOf = c => PLAN_CATS[c] || PLAN_CATS.etc;
+const planGroup = new THREE.Group();
+scene.add(planGroup);
+const planLabels = [];                     // { el, pos, w, h, hi }
+const floorY = l => (l >= 1 ? (l - 1) * FLOOR_H : 0) + 0.35;
+function planFloors(b) {
+  const p = PLANS[b?.key];
+  return p ? Object.keys(p.floors || {}).map(Number).filter(l => p.floors[l]?.length).sort((a, c) => a - c) : [];
+}
+function clearPlan() {
+  planGroup.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); });
+  planGroup.clear();
+  for (const L of planLabels) L.el.remove();
+  planLabels.length = 0;
+  planView = null;
+}
+function showFloor(b, level, hi) {
+  clearPlan();
+  planView = { b, level, hi };
+  const items = PLANS[b.key]?.floors[level] || [];
+  const y = floorY(level);
+  // 이 층 바닥 (건물 외곽선)
+  const base = new THREE.Mesh(new THREE.ShapeGeometry(shapeOf(b.poly)).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: C.sel, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide }));
+  base.position.y = y - 0.05; base.renderOrder = 29;
+  const baseEdge = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(b.poly.map(([x, yy]) => new THREE.Vector3(x, y, -yy))),
+    new THREE.LineBasicMaterial({ color: C.sel, transparent: true, opacity: 0.8 }));
+  planGroup.add(base, baseEdge);
+  for (const it of items) {
+    const [, color] = catOf(it.cat), on = it.id === hi;
+    let at;
+    if (it.kind === 'room' && it.pts?.length >= 3) {
+      const shp = shapeOf(it.pts);
+      // 합친 영역 안의 빈 곳(구멍)
+      for (const h of it.holes || []) shp.holes.push(new THREE.Path(h.map(([x, yy]) => new THREE.Vector2(x, yy))));
+      const m = new THREE.Mesh(new THREE.ShapeGeometry(shp).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: on ? 0.95 : theme === 'night' ? 0.7 : 0.45, depthWrite: false, depthTest: false, side: THREE.DoubleSide }));
+      m.position.y = y; m.renderOrder = 30;
+      const edge = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(it.pts.map(([x, yy]) => new THREE.Vector3(x, y + 0.03, -yy))),
+        new THREE.LineBasicMaterial({ color: on ? 0xffffff : color, transparent: true, depthTest: false }));
+      edge.renderOrder = 31;
+      planGroup.add(m, edge);
+      // 이름표: 넓이 가중 무게중심 (ㄱ자 같은 모양에서도 영역 쪽에 오도록)
+      let a = 0, cx = 0, cy = 0;
+      it.pts.forEach(([x1, y1], i) => { const [x2, y2] = it.pts[(i + 1) % it.pts.length], f = x1 * y2 - x2 * y1; a += f; cx += (x1 + x2) * f; cy += (y1 + y2) * f; });
+      at = Math.abs(a) > 1e-6 ? [cx / (3 * a), cy / (3 * a)] : it.pts[0];
+    } else if (it.at) {
+      const dot = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 0.3, 24), new THREE.MeshBasicMaterial({ color: on ? 0xffffff : color }));
+      dot.position.set(it.at[0], y + 0.15, -it.at[1]);
+      planGroup.add(dot);
+      at = it.at;
+    } else continue;
+    const el = document.createElement('div');
+    el.className = 'lab plan hide' + (on ? ' sel' : '');
+    el.style.borderColor = color;
+    const ic = iconSvg(it.cat);
+    if (ic) {                                  // 시설: 색 원 안의 아이콘 + 이름
+      const i = document.createElement('i'); i.className = 'pic'; i.style.background = color; i.appendChild(ic);
+      el.appendChild(i);
+    }
+    el.append(on ? roomTitle(it) : it.name || catOf(it.cat)[0]);
+    el.addEventListener('click', () => showFloor(b, level, it.id));
+    labelsEl.appendChild(el);
+    if (on) planView.at = at;
+    planLabels.push({ el, pos: new THREE.Vector3(at[0], y, -at[1]), w: 0, h: 0, hi: on });
+  }
+  planLabels.sort((a, c) => c.hi - a.hi);
+  if (selected === b) renderPlanUI(b);
+}
+// 평면도 이름표: 건물 이름보다 먼저 자리를 잡음
+function placePlanLabels(W, H, placed) {
+  for (const L of planLabels) {
+    if (!showLabels) { L.el.classList.add('hide'); continue; }
+    if (!L.w) { L.w = L.el.offsetWidth; L.h = L.el.offsetHeight; }
+    tmp.set(L.pos.x, L.pos.y * flat, L.pos.z).project(camera);
+    const x = (tmp.x + 1) / 2 * W - L.w / 2, y = (1 - tmp.y) / 2 * H - L.h / 2;
+    const r = { l: x - 2, r: x + L.w + 2, t: y - 2, b: y + L.h + 2 };
+    if (tmp.z > 1 || r.r < 0 || r.l > W || r.b < 0 || r.t > H || (!L.hi && placed.some(q => r.l < q.r && r.r > q.l && r.t < q.b && r.b > q.t))) {
+      L.el.classList.add('hide'); continue;
+    }
+    placed.push(r);
+    L.el.classList.remove('hide');
+    L.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+  }
+}
+// 정보 카드의 층 버튼과 공간 목록
+function renderPlanUI(b) {
+  const box = $('iPlan');
+  box.replaceChildren();
+  const floors = planFloors(b);
+  if (!floors.length) {
+    const p = document.createElement('p'); p.className = 'plan-empty';
+    p.append(T('이 건물은 아직 평면도가 없어요. ', 'No floor plan for this building yet. '));
+    const a = document.createElement('a'); a.href = `editor.html?b=${encodeURIComponent(b.key)}`; a.target = '_blank'; a.rel = 'noopener';
+    a.textContent = T('평면도 만들기', 'Make one');
+    p.appendChild(a);
+    box.appendChild(p);
+    return;
+  }
+  const chips = document.createElement('div'); chips.className = 'plan-floors';
+  for (const l of floors) {
+    const c = document.createElement('button'); c.className = 'pchip'; c.textContent = floorName(l);
+    c.setAttribute('aria-pressed', planView?.b === b && planView.level === l);
+    c.onclick = () => { showFloor(b, l); select(b, { level: l }); };
+    chips.appendChild(c);
+  }
+  box.appendChild(chips);
+  if (planView?.b !== b) return;
+  const items = [...(PLANS[b.key].floors[planView.level] || [])].sort((a, c) => (a.name || '').localeCompare(c.name || '', 'ko', { numeric: true }));
+  const list = document.createElement('div'); list.className = 'plan-list';
+  for (const it of items) {
+    const [label, color] = catOf(it.cat);
+    const row = document.createElement('button'); row.className = 'prow'; row.setAttribute('aria-pressed', it.id === planView.hi);
+    const sw = document.createElement('span'); sw.className = 'psw' + (it.kind === 'point' ? ' pt' : ''); sw.style.background = color;
+    const nm = document.createElement('span'); nm.textContent = it.name || label;
+    const sm = document.createElement('small'); sm.textContent = shortNote(it) || label;
+    row.append(sw, nm, sm);
+    row.onclick = () => showFloor(b, planView.level, it.id === planView.hi ? null : it.id);
+    list.appendChild(row);
+    if (it.id === planView.hi && it.note) {
+      const n = document.createElement('div'); n.className = 'pnote'; n.textContent = it.note; list.appendChild(n);
+    }
+  }
+  box.appendChild(list);
+  // 고른 방이 목록에서 보이도록 (카드 안에서만 스크롤)
+  const cur = list.querySelector('.prow[aria-pressed="true"]');
+  if (cur) list.scrollTop = cur.offsetTop - list.offsetTop - 40;
+}
+
+// 평면도 불러오기: 보통은 사이트의 floorplans.json, 편집기의 "지도에서 미리보기"로 열면 이 브라우저에 저장된 작업
+(async () => {
+  await Promise.resolve();                 // 아래쪽 코드(목록·이름표 등)가 모두 준비된 뒤에 실행
+  const QS = new URLSearchParams(location.search);
+  try {
+    if (QS.has('preview')) {
+      PLANS = JSON.parse(localStorage.getItem('hgu-floorplans') || 'null')?.buildings || {};
+      toast(T('평면도 편집기에서 저장한 작업을 미리 보는 중이에요. 아직 다른 사람에게는 보이지 않아요.', 'Previewing your work from the floor plan editor. Others cannot see it yet.'), 0);
+    } else {
+      const r = await fetch('floorplans.json', { cache: 'no-store' });
+      if (r.ok) PLANS = (await r.json()).buildings || {};
+    }
+  } catch { /* 평면도가 없으면 건물만 보여 줌 */ }
+  // 방마다 두 언어를 모두 검색에 넣고, 영어일 때는 영어 이름·설명을 보여 줌
+  const CAT_EN = { '화장실': 'Restroom', '계단': 'Stairs', '엘리베이터': 'Elevator', '출입구': 'Entrance', '비상구': 'Emergency Exit', '정수기': 'Water', '자판기': 'Vending Machine' };
+  for (const p of Object.values(PLANS)) for (const items of Object.values(p.floors || {})) for (const it of items || []) {
+    it.find = [it.nameEn, it.noteEn, it.tags, EN ? it.name : '', EN ? it.note : ''].filter(Boolean).join('|');
+    if (!EN) continue;
+    it.name = it.nameEn || CAT_EN[it.name] || (it.name || '').replace(/^(\d{3}.*)호$/, '$1');
+    it.note = it.noteEn ?? it.note;
+  }
+  renderList();
+  // 주소에 건물이 있으면(편집기의 "지도에서 미리보기") 화면이 준비된 뒤 그 건물을 엶 → frame()에서 처리
+  const ob = byKey[QS.get('b')], ol = +QS.get('f') || undefined, oh = QS.get('hi') || undefined;
+  if (ob) { if (started) select(ob, { level: ol, hi: oh }); else pendingOpen = { b: ob, level: ol, hi: oh }; }
+})().catch(e => console.error('평면도 불러오기 실패', e));
+$('iClose').onclick = () => select(null);
+
+// 언어 탭: 보던 건물·층·방을 그대로 두고 다른 언어로 다시 엶
+for (const [id, lang] of [['langKo', 'ko'], ['langEn', 'en']]) {
+  $(id).setAttribute('aria-pressed', LANG === lang);
+  $(id).onclick = () => {
+    if (lang === LANG) return;
+    const q = new URLSearchParams(location.search);
+    for (const k of ['b', 'f', 'hi']) q.delete(k);
+    q.set('lang', lang);
+    if (selected) q.set('b', selected.key);
+    if (planView) { q.set('f', planView.level); if (planView.hi) q.set('hi', planView.hi); }
+    location.search = q;
+  };
+}
+
+// ---------- 목록 ----------
+// ---- 검색: 이름, 다른 이름, 영문명, 안에 있는 곳, 초성(ㄴㅌㅎ), 약자(NTH) ----
+const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+// 초성의 로마자 첫 글자 (ㄱ은 G/K처럼 둘 다 허용)
+const CHO_ROMA = ['GK', 'GK', 'N', 'DT', 'DT', 'RL', 'M', 'BP', 'BP', 'S', 'S', '', 'J', 'J', 'CJ', 'K', 'T', 'P', 'H'];
+const JUNG_ROMA = 'AAYYEEYYOWWOYUWWWYEEI';   // 초성이 ㅇ일 때 모음 첫 글자
+const isSyl = c => c >= 0xac00 && c <= 0xd7a3;
+function choOf(s) {
+  return [...s].map(ch => { const c = ch.charCodeAt(0); return isSyl(c) ? CHO[Math.floor((c - 0xac00) / 588)] : ch; }).join('');
+}
+function romaInitials(s) {   // '뉴턴홀' → [N, DT, H]
+  const out = [];
+  for (const ch of s) {
+    const c = ch.charCodeAt(0);
+    if (isSyl(c)) {
+      const i = c - 0xac00, cho = Math.floor(i / 588), jung = Math.floor((i % 588) / 28);
+      out.push(CHO_ROMA[cho] || JUNG_ROMA[jung]);
+    } else if (/[a-z]/i.test(ch)) out.push(ch.toUpperCase());
+  }
+  return out;
+}
+const wordInitials = s => s.split(/[\s\-()]+/).filter(Boolean).map(w => w[0].toUpperCase());
+// 첫 글자는 반드시 맞고, 나머지는 순서대로 나타나면 됨: NTH ↔ 뉴턴홀(N·T·H), ANH ↔ All Nations Hall
+function abbrMatch(q, sets) {
+  if (!sets.length || !sets[0].includes(q[0])) return false;
+  let i = 1;
+  for (let j = 1; j < sets.length && i < q.length; j++) if (sets[j].includes(q[i])) i++;
+  return i === q.length;
+}
+const findable = [...named, ...GROUNDS];
+for (const b of findable) {
+  b.cho = choOf(b.koName.replace(/\s/g, ''));
+  b.roma = romaInitials(b.koName.replace(/\s/g, ''));
+  b.enInit = b.en ? wordInitials(b.en) : [];
+}
+function searchScore(b, raw) {
+  const q = raw.toLowerCase().replace(/\s/g, '');
+  const has = s => s.toLowerCase().replace(/\s/g, '').includes(q);
+  if (b.name.replace(/\s/g, '').toLowerCase().startsWith(q)) return [100, ''];
+  if (has(b.name)) return [95, ''];
+  const Q = raw.toUpperCase().replace(/[^A-Z]/g, '');
+  if (Q && b.codes.includes(Q)) return [94, T('약자 ', 'Code ') + Q];
+  const ka = b.koAlias?.find(has); if (ka) return [ka === b.koName ? 95 : 55, ka === b.koName ? '' : tr(ka)];
+  const al = b.alias.find(has); if (al) return [85, al];
+  if (/^[ㄱ-ㅎ]+$/.test(q) && b.cho.includes(q)) return [80, ''];
+  if (b.en && b.en.toLowerCase().split(/[\s\-]+/).some(w => w.startsWith(q))) return [75, b.en];
+  if (/^[a-z]{2,6}$/i.test(raw.trim())) {
+    // 글자 수까지 딱 맞는 약자일수록 위로 (HDH → 현동홀이 한동글로벌학교보다 먼저)
+    if (abbrMatch(Q, b.enInit)) return [72 - (b.enInit.length - Q.length) * 2, b.en];
+    if (abbrMatch(Q, b.roma)) return [66 - (b.roma.length - Q.length) * 2, ''];
+  }
+  const fc = b.fac.find(has); if (fc) return [55, fc];
+  if (b.kind && has(b.kind)) return [40, ''];
+  return [0, ''];
+}
+
+// ---- 건물 안 공간 검색: 호수(211, 418B), 이름·교수·학과, 초성, "느헤미야 211"·"느헤미야 3층 화장실"처럼 섞어 써도 됨 ----
+const normRoom = s => (s || '').toLowerCase().replace(/[\s().,·]/g, '');
+// 설명의 앞부분만: "안민규 교수 (Minkyu Ahn, Ph. D.) · 전산전자공학부" → "안민규 교수"
+const shortNote = it => (it.note || '').split(/ · | \(| \/ /)[0].trim();
+const roomTitle = it => [it.name || catOf(it.cat)[0], shortNote(it)].filter(Boolean).join(' · ');
+function findRooms(raw) {
+  // "느헤미야211" → "느헤미야", "211"
+  const toks = raw.trim().replace(/([^\d\s(])(\d{3})/g, '$1 $2').split(/\s+/).map(normRoom).filter(Boolean);
+  const all = normRoom(raw), out = [];
+  if (!all) return out;
+  for (const b of buildings) {
+    const p = PLANS[b.key];
+    if (!p) continue;
+    const isB = {};                                  // 이 낱말이 건물을 가리키는지
+    for (const t of toks) isB[t] = !!b.name && t.length > 1 && !/^\d/.test(t) && searchScore(b, t)[0] >= 60;
+    for (const [l, items] of Object.entries(p.floors || {})) for (const it of items || []) {
+      const name = normRoom(it.name), note = normRoom(it.note), hay = name + '|' + note + '|' + normRoom(it.find) + '|' + normRoom(catOf(it.cat)[0]);
+      const hit = t => /^[ㄱ-ㅎ]{2,}$/.test(t) ? choOf(hay).includes(t)
+        : /^\d+[a-z]?\d?호?$/.test(t) ? name.startsWith(t) || (t.length > 1 && (name.includes(t) || normRoom(it.find).includes(t))) : hay.includes(t);
+      let ok = hit(all) ? 2 : 0;
+      if (!ok) {
+        let n = 0;
+        for (const t of toks) { if (hit(t)) n++; else if (!isB[t] && t !== l + '층' && t !== l + 'f') { n = -1; break; } }
+        if (n > 0) ok = 1;
+      }
+      if (!ok) continue;
+      const num = toks.find(t => /^\d/.test(t) && name.startsWith(t));
+      out.push({ b, l: +l, it, s: (num ? 4 : 0) + (normRoom(shortNote(it)).startsWith(all) ? 2 : 0) + ok });
+    }
+  }
+  return out.sort((a, c) => c.s - a.s || a.l - c.l || (a.it.name || '').localeCompare(c.it.name || '', 'ko', { numeric: true }));
+}
+
+const GROUPS = [[T('강의·연구동', 'Academic buildings'), b => b.kind === '강의·연구동' || b.kind === '본관·강의동' || b.kind === '도서관'],
+  [T('생활관', 'Dormitories'), b => b.kind === '생활관'], [T('그 밖의 건물', 'Other buildings'), () => true]];
+function itemButton(b, note) {
+  const btn = document.createElement('button');
+  btn.className = 'item' + (b === selected ? ' sel' : '');
+  btn.textContent = b.name;
+  if (note) { const s = document.createElement('small'); s.textContent = note; btn.appendChild(s); }
+  btn.onclick = () => select(b);
+  return btn;
+}
+function renderList() {
+  const raw = $('q').value.trim();
+  const list = $('list');
+  list.innerHTML = '';
+  if (raw) {
+    const hits = findable.map(b => [b, ...searchScore(b, raw)]).filter(h => h[1] > 0)
+      .sort((a, b) => b[1] - a[1] || a[0].name.localeCompare(b[0].name, LANG));
+    const seenName = new Set();
+    for (const [b, , note] of hits) {
+      if (seenName.has(b.name)) continue;
+      seenName.add(b.name);
+      list.appendChild(itemButton(b, note));
+    }
+    // 건물 안 공간 (평면도에 있는 방·지점 이름)
+    const planHits = findRooms(raw);
+    if (planHits.length) {
+      const h = document.createElement('div'); h.className = 'group'; h.textContent = T('건물 안', 'Inside buildings');
+      list.appendChild(h);
+      for (const { b, l, it } of planHits.slice(0, 40)) {
+        const btn = document.createElement('button');
+        btn.className = 'item';
+        btn.textContent = roomTitle(it);
+        const s = document.createElement('small'); s.textContent = `${b.name || T('건물', 'Building')} ${floorName(l)}`; btn.appendChild(s);
+        btn.onclick = () => { select(b, { level: l, hi: it.id }); };
+        list.appendChild(btn);
+      }
+    }
+    if (!hits.length && !planHits.length) {
+      const e = document.createElement('div'); e.className = 'empty';
+      e.textContent = T(`한동대 안에서 '${raw}'을(를) 찾을 수 없어요.`, `No results for “${raw}” on the Handong campus.`);
+      list.replaceChildren(e);
+    }
+    return;
+  }
+  const left = [...named].sort((a, b) => a.name.localeCompare(b.name, LANG));
+  const seen = new Set();
+  for (const [title, test] of GROUPS) {
+    const items = left.filter(b => !seen.has(b) && test(b));
+    if (!items.length) continue;
+    const h = document.createElement('div');
+    h.className = 'group'; h.textContent = title;
+    list.appendChild(h);
+    const shown = new Set();
+    for (const b of items) {
+      seen.add(b);
+      if (shown.has(b.name)) continue;      // 한동글로벌학교처럼 같은 이름의 건물이 둘인 경우
+      shown.add(b.name);
+      list.appendChild(itemButton(b, title === GROUPS[2][0] ? tr(b.kind) : (b.alias.find(a => a.includes('RC')) || '')));
+    }
+  }
+  const gh = document.createElement('div');
+  gh.className = 'group'; gh.textContent = T('야외', 'Outdoors');
+  list.append(gh, ...GROUNDS.map(g => itemButton(g, g.kind)));
+}
+$('q').addEventListener('input', renderList);
+$('q').addEventListener('keydown', e => {
+  if (e.key !== 'Enter') return;
+  $('list').querySelector('.item')?.click();
+});
+renderList();
+
+// ---------- 클릭 / 호버 ----------
+const meshes = buildings.flatMap(b => [b.mesh, ...b.hit.map(m => { m.userData.item = b; return m; })]);
+function pick(e) {
+  setNdc(e);
+  return ray.intersectObjects(meshes, false)[0]?.object.userData.item ?? null;
+}
+// 건물이 아닌 곳을 누르면 그 자리의 잔디·운동장 (pick 다음에 부름)
+function groundAt() {
+  const p = ray.ray.intersectPlane(groundPlane, new THREE.Vector3());
+  return p && GROUNDS.find(g => pointIn(g.poly, p.x, -p.z)) || null;
+}
+let down = null;
+canvas.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY }; });
+canvas.addEventListener('pointerup', e => {
+  if (!mapPick && down && e.button === 0 && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 5) {
+    const b = pick(e) ?? groundAt();
+    if (b !== selected) select(b);
+  }
+  down = null;
+});
+canvas.addEventListener('pointermove', e => {
+  if (e.buttons) return;
+  const b = pick(e);
+  hovered = b;
+  canvas.style.cursor = b || groundAt() ? 'pointer' : '';
+});
+canvas.addEventListener('pointerleave', () => { hovered = null; });
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+// ---------- 내 위치 ----------
+// 데이터 좌표의 원점(캠퍼스 경계 꼭짓점 평균)과 같은 변환을 써서 위도·경도를 미터로 바꿈
+const ORIGIN = { lat: 36.103334985714284, lon: 129.38884233714285 };
+const KX = Math.cos(ORIGIN.lat * Math.PI / 180) * 111320, KZ = 110540;
+const toLocal = (lat, lon) => ({ x: (lon - ORIGIN.lon) * KX, z: -(lat - ORIGIN.lat) * KZ });
+
+const me = new THREE.Group();
+me.visible = false;
+// 지도 앱의 위치 커서: 바닥에 누운 파란 점(방향을 모를 때) / 화살표(방향을 알 때), 흰 테두리
+const ME_COLOR = 0x1f6fe5;
+const flatGeo = shape => new THREE.ShapeGeometry(shape, 24).rotateX(-Math.PI / 2);   // 모양의 위쪽 = 북쪽
+const chevron = s => new THREE.Shape([[0, 6], [4.6, -4.8], [0, -2.2], [-4.6, -4.8]].map(([x, y]) => new THREE.Vector2(x * s, y * s - (s - 1) * 0.6)));
+const mkMesh = (geo, color, y) => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color })); m.position.y = y; return m; };
+
+const meCursor = new THREE.Group();              // 화면에서 늘 비슷한 크기로 보이게 거리에 맞춰 크기 조절
+const meDot = new THREE.Group();
+meDot.add(mkMesh(new THREE.CircleGeometry(4.4, 40).rotateX(-Math.PI / 2), 0xffffff, 1.2),
+          mkMesh(new THREE.CircleGeometry(3.2, 40).rotateX(-Math.PI / 2), ME_COLOR, 1.25));
+const meArrow = new THREE.Group();
+meArrow.add(mkMesh(flatGeo(chevron(1.38)), 0xffffff, 1.2), mkMesh(flatGeo(chevron(1)), ME_COLOR, 1.25));
+meArrow.visible = false;
+meCursor.add(meDot, meArrow);
+me.add(meCursor);
+// 건물 뒤에 있어도 보이도록, 반투명 건물보다 나중에 깊이 검사 없이 그림
+let meOrder = 100;
+me.traverse(o => { if (o.isMesh) { o.material.depthTest = false; o.material.transparent = true; o.renderOrder = meOrder++; } });
+scene.add(me);
+
+// 방향: 휴대폰 나침반(가능하면) → 이동 방향(GPS) 순서로 사용. 모르면 점으로 표시
+let headingDeg = null, compassOn = false;
+function onOrientation(e) {
+  let h = null;
+  if (typeof e.webkitCompassHeading === 'number') h = e.webkitCompassHeading;          // iOS
+  else if (e.absolute && typeof e.alpha === 'number') h = (360 - e.alpha) % 360;      // Android
+  if (h !== null) { headingDeg = h; compassOn = true; }
+}
+async function startCompass() {
+  try {
+    const D = window.DeviceOrientationEvent;
+    if (D && typeof D.requestPermission === 'function') {               // iOS는 버튼을 누를 때 권한을 물어야 함
+      if (await D.requestPermission() !== 'granted') return;
+    }
+    window.addEventListener('deviceorientationabsolute', onOrientation);
+    window.addEventListener('deviceorientation', onOrientation);
+  } catch { /* 나침반이 없으면 GPS 이동 방향만 사용 */ }
+}
+
+let watchId = null, lastFix = null, followNext = false, toastTimer = 0;
+function toast(msg, ms = 4000) {
+  const t = $('toast');
+  t.textContent = msg; t.hidden = false;
+  clearTimeout(toastTimer);
+  if (ms) toastTimer = setTimeout(() => (t.hidden = true), ms);
+}
+function onFix(pos) {
+  const { latitude, longitude, accuracy } = pos.coords;
+  const p = toLocal(latitude, longitude);
+  const fromCenter = Math.hypot(p.x - EXT.center.x, p.z - EXT.center.z);
+  lastFix = { ...p, acc: accuracy };
+  me.position.set(p.x, 0, p.z);
+  const { heading, speed } = pos.coords;
+  if (!compassOn && typeof heading === 'number' && !isNaN(heading) && (speed ?? 0) > 0.5) headingDeg = heading;
+  me.visible = true;
+  onRouteFix();                             // 내 위치에서 출발한 길찾기면 남은 길을 다시 계산
+  if (fromCenter > 1500) {
+    // 캠퍼스에서 멀면 마커는 지도 밖에 두고 거리만 알려줌
+    toast(T(`지금 캠퍼스 밖에 있어요. 캠퍼스까지 약 ${(fromCenter / 1000).toFixed(1)}km`, `You are off campus, about ${(fromCenter / 1000).toFixed(1)} km away.`), 6000);
+    followNext = false;
+    return;
+  }
+  if (followNext) {
+    followNext = false;
+    const s = angles();
+    const t = new THREE.Vector3(p.x, 0, p.z);
+    flyTo(t, posFrom(t, mode === '3d' ? Math.max(s.phi, 0.6) : VIEW2D.polar, s.theta, Math.min(s.radius, 360)));
+    toast(accuracy > 100 ? T(`위치 오차가 약 ${Math.round(accuracy)}m로 커요. 건물 안이면 조금 기다려 주세요.`, `Your location may be off by about ${Math.round(accuracy)} m. If you are indoors, wait a moment.`) : T('내 위치를 표시했어요.', 'Showing your location.'));
+  }
+}
+function onFixError(err) {
+  const msg = err.code === 1 ? T('위치 권한이 꺼져 있어요. 브라우저 주소창의 위치 설정에서 허용해 주세요.', 'Location is blocked. Allow it in your browser’s site settings.')
+    : err.code === 3 ? T('위치를 찾는 데 시간이 너무 걸려요. 잠시 후 다시 눌러 주세요.', 'Finding your location is taking too long. Try again in a moment.')
+    : T('위치를 가져오지 못했어요.', 'Could not get your location.');
+  toast(msg, 6000);
+  stopLocate();
+}
+function stopLocate() {
+  if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+  watchId = null;
+  me.visible = false;
+  window.removeEventListener('deviceorientationabsolute', onOrientation);
+  window.removeEventListener('deviceorientation', onOrientation);
+  compassOn = false; headingDeg = null;
+  $('locate').setAttribute('aria-pressed', 'false');
+}
+$('locate').onclick = () => {
+  if (!('geolocation' in navigator)) { toast(T('이 브라우저는 위치 기능을 지원하지 않아요.', 'This browser does not support location.')); return; }
+  if (watchId !== null) {
+    // 켜져 있으면: 마커로 다시 이동, 이미 보고 있으면 끔
+    const near = lastFix && Math.hypot(controls.target.x - lastFix.x, controls.target.z - lastFix.z) < 20;
+    if (!lastFix || near || Math.hypot(lastFix.x - EXT.center.x, lastFix.z - EXT.center.z) > 1500) {
+      stopLocate(); toast(T('내 위치 표시를 껐어요.', 'Location turned off.'), 2000); return;
+    }
+    const s = angles();
+    const t = new THREE.Vector3(lastFix.x, 0, lastFix.z);
+    flyTo(t, posFrom(t, mode === '3d' ? Math.max(s.phi, 0.6) : VIEW2D.polar, s.theta, Math.min(s.radius, 360)));
+    return;
+  }
+  $('locate').setAttribute('aria-pressed', 'true');
+  startCompass();
+  followNext = true;
+  toast(T('위치를 찾는 중이에요…', 'Finding your location…'), 0);
+  watchId = navigator.geolocation.watchPosition(onFix, onFixError, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+};
+function updateMe() {
+  if (!me.visible) { meRect = null; return; }
+  // 화면에서 늘 비슷한 크기로 보이게 (멀면 키우고 가까우면 줄임)
+  const k = THREE.MathUtils.clamp(camera.position.distanceTo(me.position) / 230, 0.8, 5);
+  meCursor.scale.setScalar(k);
+  // 방향을 알면 화살표, 모르면 점
+  const hasHeading = headingDeg !== null;
+  meArrow.visible = hasHeading; meDot.visible = !hasHeading;
+  if (hasHeading) meCursor.rotation.y = -THREE.MathUtils.degToRad(headingDeg);
+  // 커서가 차지하는 자리를 건물 이름표가 피하도록 기록
+  tmp.set(me.position.x, 0, me.position.z).project(camera);
+  const W = stage.clientWidth, H = stage.clientHeight;
+  const x = (tmp.x + 1) / 2 * W, y = (1 - tmp.y) / 2 * H;
+  meRect = tmp.z > 1 ? null : { l: x - 22, r: x + 22, t: y - 22, b: y + 22 };
+}
+
+// ---------- 길찾기 ----------
+// 캠퍼스 길(도로·보행로)을 8m 간격의 점으로 이은 그래프에서 가장 짧은 길을 찾고, 지도 위에 이어 그림
+const NODE_STEP = 8, ROAD_Y = 0.6, WALK_MPM = 72;     // 걷는 속도: 분당 약 72m (시속 4.3km)
+const ROUTE_BLUE = 0x2f80ed;
+const roadNodes = (() => {
+  const nodes = [], grid = new Map(), CELL = 3;
+  const nodeAt = (x, y) => {
+    const gx = Math.round(x / CELL), gy = Math.round(y / CELL);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++)
+      for (const id of grid.get(`${gx + i},${gy + j}`) || []) if (Math.hypot(nodes[id].x - x, nodes[id].y - y) < 3) return id;
+    const id = nodes.length;
+    nodes.push({ id, x, y, nb: new Set() });
+    const k = `${gx},${gy}`;
+    if (!grid.has(k)) grid.set(k, []);
+    grid.get(k).push(id);
+    return id;
+  };
+  for (const r of DATA.roads) {
+    let prev = null;
+    r.pts.forEach(([x2, y2], i) => {
+      if (i === 0) { prev = nodeAt(x2, y2); return; }
+      const [x1, y1] = r.pts[i - 1];
+      const n = Math.max(1, Math.round(Math.hypot(x2 - x1, y2 - y1) / NODE_STEP));
+      for (let k = 1; k <= n; k++) {
+        const id = nodeAt(x1 + (x2 - x1) * k / n, y1 + (y2 - y1) * k / n);
+        if (id !== prev) { nodes[prev].nb.add(id); nodes[id].nb.add(prev); }
+        prev = id;
+      }
+    });
+  }
+  // 꼭짓점을 공유하지 않고 맞닿은 길끼리도 잇기 (4.5m 이내)
+  for (const a of nodes) for (const b of nodes)
+    if (a.id < b.id && !a.nb.has(b.id) && Math.hypot(a.x - b.x, a.y - b.y) < 4.5) { a.nb.add(b.id); b.nb.add(a.id); }
+  return nodes;
+})();
+// 서로 오갈 수 있는 길끼리 같은 번호 (끊긴 길로 잘못 잇지 않게)
+const compOf = (() => {
+  const c = new Array(roadNodes.length).fill(-1);
+  let k = 0;
+  for (const n of roadNodes) {
+    if (c[n.id] >= 0) continue;
+    const st = [n.id]; c[n.id] = k;
+    while (st.length) { const i = st.pop(); for (const j of roadNodes[i].nb) if (c[j] < 0) { c[j] = k; st.push(j); } }
+    k++;
+  }
+  return c;
+})();
+const wrap180 = d => ((d + 540) % 360) - 180;
+const headingTo = (ax, ay, bx, by) => (Math.atan2(bx - ax, by - ay) * 180 / Math.PI + 360) % 360;
+function pointIn(poly, x, y) {
+  let c = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++)
+    if ((poly[i][1] > y) !== (poly[j][1] > y) && x < (poly[j][0] - poly[i][0]) * (y - poly[i][1]) / (poly[j][1] - poly[i][1]) + poly[i][0]) c = !c;
+  return c;
+}
+const inCampus = (x, y) => REGIONS.some(r => pointIn(r, x, y));
+const buildingAt = (x, y) => buildings.find(b => pointIn(b.poly, x, y));
+// 건물 둘레 위에서 (x, y)와 가장 가까운 점과 그 거리 (입구 위치를 모르므로 길에서 가장 가까운 벽을 씀)
+function closestOnPoly(poly, x, y) {
+  let best = null;
+  poly.forEach(([x1, y1], i) => {
+    const [x2, y2] = poly[(i + 1) % poly.length], dx = x2 - x1, dy = y2 - y1;
+    const t = Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy || 1)));
+    const px = x1 + dx * t, py = y1 + dy * t, d = Math.hypot(px - x, py - y);
+    if (!best || d < best.d) best = { x: px, y: py, d };
+  });
+  return best;
+}
+function nearestNodeTo(x, y, comp = null) {
+  let best = null, bd = Infinity;
+  for (const n of roadNodes) {
+    if (comp !== null && compOf[n.id] !== comp) continue;
+    const d = Math.hypot(n.x - x, n.y - y);
+    if (d < bd) { bd = d; best = n; }
+  }
+  return best;
+}
+// 건물에 가장 가까운 길 점 (건물 둘레까지의 거리 기준)
+function nearestNodeToBuilding(b, comp = null) {
+  let best = null, bd = Infinity;
+  for (const n of roadNodes) {
+    if (comp !== null && compOf[n.id] !== comp) continue;
+    const d = closestOnPoly(b.poly, n.x, n.y).d;
+    if (d < bd) { bd = d; best = n; }
+  }
+  return best;
+}
+function shortestPath(a, z) {
+  const N = roadNodes.length, dist = new Float64Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1), done = new Uint8Array(N);
+  dist[a] = 0;
+  for (;;) {
+    let u = -1, du = Infinity;
+    for (let i = 0; i < N; i++) if (!done[i] && dist[i] < du) { du = dist[i]; u = i; }
+    if (u < 0 || u === z) break;
+    done[u] = 1;
+    for (const v of roadNodes[u].nb) {
+      const nd = du + Math.hypot(roadNodes[u].x - roadNodes[v].x, roadNodes[u].y - roadNodes[v].y);
+      if (nd < dist[v]) { dist[v] = nd; prev[v] = u; }
+    }
+  }
+  if (!isFinite(dist[z])) return null;
+  const path = [];
+  for (let v = z; v >= 0; v = prev[v]) path.unshift(v);
+  return path;
+}
+
+function roadDists(a) {
+  const N = roadNodes.length, dist = new Float64Array(N).fill(Infinity), done = new Uint8Array(N);
+  dist[a] = 0;
+  for (;;) {
+    let u = -1, du = Infinity;
+    for (let i = 0; i < N; i++) if (!done[i] && dist[i] < du) { du = dist[i]; u = i; }
+    if (u < 0) return dist;
+    done[u] = 1;
+    for (const v of roadNodes[u].nb) dist[v] = Math.min(dist[v], du + Math.hypot(roadNodes[u].x - roadNodes[v].x, roadNodes[u].y - roadNodes[v].y));
+  }
+}
+const edgeDist = (b, n) => (pointIn(b.poly, n.x, n.y) ? 0 : closestOnPoly(b.poly, n.x, n.y).d);
+function groundNode(b, other) {
+  const dist = roadDists(other.id);
+  let best = null, bd = Infinity;
+  const near = Math.min(...roadNodes.filter(n => isFinite(dist[n.id])).map(n => edgeDist(b, n)));
+  for (const n of roadNodes) {
+    const e = edgeDist(b, n);
+    if (e <= near + 8 && dist[n.id] + e < bd) { bd = dist[n.id] + e; best = n; }
+  }
+  return best;
+}
+// 길에서 장소로 들어가는 점
+const entryOf = (b, x, y) => (b.ground && pointIn(b.poly, x, y) ? { x, y } : closestOnPoly(b.poly, x, y));
+
+// 장소: { kind: 'me' } | { kind: 'building', b, sub } | { kind: 'spot', x, y }
+const route = { from: null, to: null, pts: null, length: 0, arrivedTold: false, liveT: 0 };
+const placeLabel = p => !p ? '' : p.kind === 'me' ? T('내 위치', 'My location') : p.kind === 'spot' ? T('지도에서 고른 곳', 'Point on map')
+  : (p.b.name || T('이름 없는 건물', 'Unnamed building')) + (p.sub ? ` · ${p.sub}` : '');
+function placeXY(p) {
+  if (p.kind === 'me') return lastFix ? { x: lastFix.x, y: -lastFix.z } : null;
+  if (p.kind === 'spot') return { x: p.x, y: p.y };
+  return { x: p.b.cx, y: -p.b.cz };
+}
+
+const routeGroup = new THREE.Group();
+scene.add(routeGroup);
+const routeMats = {
+  casing: new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthTest: false, side: THREE.DoubleSide }),
+  line: new THREE.MeshBasicMaterial({ color: ROUTE_BLUE, transparent: true, opacity: 0.95, depthTest: false, side: THREE.DoubleSide }),
+};
+const routeTags = [T('출발', 'Start'), T('도착', 'End')].map((t, i) => {
+  const el = document.createElement('div');
+  el.className = 'rtag ' + (i ? 'to' : 'from'); el.textContent = t; el.hidden = true;
+  labelsEl.appendChild(el);
+  return el;
+});
+function clearRouteDrawing() {
+  routeGroup.traverse(o => o.geometry?.dispose());
+  routeGroup.clear();
+  route.pts = null;
+  routeTags.forEach(t => (t.hidden = true));
+}
+
+// 경로 계산. keepCamera: 걷는 중 다시 계산할 때는 화면을 그대로 둠
+function computeRoute(keepCamera = false) {
+  clearRouteDrawing();
+  renderRouteFields();
+  const res = $('rResult');
+  if (!route.from || !route.to) { res.replaceChildren(); return; }
+  const A = placeXY(route.from), Z = placeXY(route.to);
+  if (!A) { needMyLocation(); res.replaceChildren(note(T('내 위치를 찾는 중이에요…', 'Finding your location…'))); return; }
+  if (route.from.kind === 'me' && !inCampus(A.x, A.y)) {
+    res.replaceChildren(note(T('지금 위치가 한동대 밖이에요. 출발지를 캠퍼스 안에서 골라 주세요.', 'You are outside Handong. Pick a start on campus.'), true)); return;
+  }
+  // 도착지에 가장 가까운 길 → 같은 길 덩어리에서 출발지에 가장 가까운 길
+  let endNode = route.to.kind === 'building' ? nearestNodeToBuilding(route.to.b) : nearestNodeTo(Z.x, Z.y);
+  const comp = compOf[endNode.id];
+  let startNode = route.from.kind === 'building' ? nearestNodeToBuilding(route.from.b, comp) : nearestNodeTo(A.x, A.y, comp);
+  if (startNode && route.to.b?.ground) endNode = groundNode(route.to.b, startNode);
+  if (startNode && route.from.b?.ground) startNode = groundNode(route.from.b, endNode);
+  const ids = startNode && shortestPath(startNode.id, endNode.id);
+  if (!ids) { res.replaceChildren(note(T('두 곳을 잇는 길을 지도 데이터에서 찾지 못했어요.', 'No route found between these places.'), true)); return; }
+  const nodePts = ids.map(i => [roadNodes[i].x, roadNodes[i].y]);
+  // 시작·끝: 건물이면 길에서 가장 가까운 벽, 그 밖에는 그 자리
+  const first = nodePts[0], last = nodePts.at(-1);
+  const s = route.from.kind === 'building' ? entryOf(route.from.b, first[0], first[1]) : A;
+  const e = route.to.kind === 'building' ? entryOf(route.to.b, last[0], last[1]) : Z;
+  const pts = [[s.x, s.y], ...nodePts, [e.x, e.y]].filter((p, i, arr) => i === 0 || Math.hypot(p[0] - arr[i - 1][0], p[1] - arr[i - 1][1]) > 0.3);
+  route.pts = pts;
+  route.length = pts.reduce((sum, p, i) => i ? sum + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0, 0);
+  // 지도에 파란 선 (흰 테두리)
+  for (const [mat, w, y, order] of [[routeMats.casing, 3.6, ROAD_Y + 0.25, 60], [routeMats.line, 2.2, ROAD_Y + 0.3, 61]]) {
+    const m = new THREE.Mesh(ribbon([{ w, pts }]), mat);
+    m.position.y = y; m.renderOrder = order;
+    routeGroup.add(m);
+  }
+  routeTags.forEach(t => (t.hidden = false));
+  renderSteps(pts);
+  // 걷는 중 도착 알림
+  if (route.from.kind === 'me' && route.length < 15 && !route.arrivedTold) {
+    route.arrivedTold = true;
+    toast(T(`${placeLabel(route.to)}에 도착했어요.`, `You have arrived at ${placeLabel(route.to)}.`), 5000);
+  }
+  if (!keepCamera) fitRoute(pts);
+}
+function note(text, warn) {
+  const p = document.createElement('p');
+  p.className = 'rnote' + (warn ? ' warn' : '');
+  p.textContent = text;
+  return p;
+}
+function fitRoute(pts) {
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), 60);
+  const s = angles(), t = new THREE.Vector3(cx, 0, -cy);
+  flyTo(t, posFrom(t, mode === '2d' ? VIEW2D.polar : Math.min(s.phi, 0.85), s.theta, span * 1.9 + 60));
+}
+// 안내 문구: 30° 넘게 꺾이는 곳마다 한 줄. 근처 건물 이름을 이정표로 씀
+function landmarkNear(x, y) {
+  let best = null, bd = 28;
+  for (const b of named) { const d = closestOnPoly(b.poly, x, y).d; if (d < bd) { bd = d; best = b; } }
+  return best?.name;
+}
+const roundM = m => (m < 15 ? Math.max(5, Math.round(m / 5) * 5) : Math.round(m / 10) * 10);
+function renderSteps(pts) {
+  const legs = [];                 // { turn: '왼쪽'|'오른쪽'|null, at: [x,y], d }
+  let cur = { turn: null, at: pts[0], d: 0 };
+  for (let i = 1; i < pts.length; i++) {
+    const seg = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    cur.d += seg;
+    if (i < pts.length - 1) {
+      const h1 = headingTo(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]);
+      const h2 = headingTo(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]);
+      const dh = wrap180(h2 - h1);
+      if (Math.abs(dh) >= 30 && cur.d > 4) { legs.push(cur); cur = { turn: dh > 0 ? T('오른쪽', 'right') : T('왼쪽', 'left'), at: pts[i], d: 0 }; }
+    }
+  }
+  legs.push(cur);
+  // 15m 안 되는 짧은 구간은 다음 구간에 합침 (안내가 너무 잘게 쪼개지지 않게)
+  for (let i = legs.length - 2; i >= 0; i--) {
+    if (legs[i].d < 15) { legs[i + 1].d += legs[i].d; if (!legs[i + 1].turn) { legs[i + 1].turn = legs[i].turn; legs[i + 1].at = legs[i].at; } legs.splice(i, 1); }
+  }
+  const minutes = Math.max(1, Math.round(route.length / WALK_MPM));
+  const box = $('rResult');
+  box.replaceChildren();
+  const sum = document.createElement('div'); sum.className = 'rsum';
+  const big = document.createElement('b'); big.textContent = T(`도보 약 ${minutes}분`, `About ${minutes} min walk`);
+  const sm = document.createElement('span'); sm.textContent = `${roundM(route.length)}m`;
+  sum.append(big, sm);
+  box.appendChild(sum);
+  const ol = document.createElement('ol'); ol.className = 'rsteps';
+  const step = (text, at) => {
+    const li = document.createElement('li');
+    const b = document.createElement('button'); b.textContent = text;
+    b.onclick = () => { const t = new THREE.Vector3(at[0], 0, -at[1]), s = angles(); flyTo(t, posFrom(t, Math.min(s.phi, 0.85), s.theta, 140)); };
+    li.appendChild(b); ol.appendChild(li);
+  };
+  step(T(`${placeLabel(route.from)}에서 출발`, `Start at ${placeLabel(route.from)}`), pts[0]);
+  for (const L of legs) {
+    const lm = L.turn ? landmarkNear(L.at[0], L.at[1]) : null;
+    const head = L.turn ? T(`${lm ? lm + ' 근처에서 ' : ''}${L.turn}으로 돌아 `, `Turn ${L.turn}${lm ? ' near ' + lm : ''}, then walk `) : '';
+    step(T(`${head}약 ${roundM(L.d)}m 걸어가요`, `${head || 'Walk '}about ${roundM(L.d)} m`), L.at);
+  }
+  step(T(`${placeLabel(route.to)} 도착`, `Arrive at ${placeLabel(route.to)}`), pts.at(-1));
+  box.appendChild(ol);
+  if (route.to.kind === 'building' && !route.to.b.name) box.appendChild(note(T('도착 건물의 입구 위치는 지도 데이터에 없어서, 길에서 가장 가까운 벽까지 이었어요.', 'The entrance is not in the map data, so the route ends at the nearest wall.')));
+}
+
+// 출발·도착 이름표 (지도 위)
+function placeRouteTags(W, H, placed) {
+  if (!route.pts) return;
+  [route.pts[0], route.pts.at(-1)].forEach(([x, y], i) => {
+    const el = routeTags[i];
+    tmp.set(x, (ROAD_Y + 0.4) * flat, -y).project(camera);
+    const sx = (tmp.x + 1) / 2 * W, sy = (1 - tmp.y) / 2 * H;
+    el.hidden = tmp.z > 1 || sx < 0 || sx > W || sy < 0 || sy > H;
+    if (el.hidden) return;
+    const w = el.offsetWidth || 36, h = el.offsetHeight || 20;
+    el.style.transform = `translate(${(sx - w / 2).toFixed(1)}px, ${(sy - h - 6).toFixed(1)}px)`;
+    placed.push({ l: sx - w / 2 - 3, r: sx + w / 2 + 3, t: sy - h - 9, b: sy });
+  });
+}
+
+// ---- 길찾기 칸 (출발·도착 입력, 추천 목록) ----
+let routeField = null;            // 지금 입력 중인 칸: 'from' | 'to'
+function openRoute() { $('route').hidden = false; document.body.classList.add('routing'); }
+function closeRoute() {
+  $('route').hidden = true; document.body.classList.remove('routing');
+  route.from = route.to = null; route.arrivedTold = false;
+  clearRouteDrawing(); cancelMapPick(); $('rResult').replaceChildren(); $('rSugg').replaceChildren();
+}
+function renderRouteFields() {
+  for (const f of ['from', 'to']) {
+    const inp = $(f === 'from' ? 'rFrom' : 'rTo');
+    if (document.activeElement !== inp) inp.value = placeLabel(route[f]);
+  }
+}
+function setPlace(field, place) {
+  route[field] = place; route.arrivedTold = false;
+  $('rSugg').replaceChildren();
+  openRoute();
+  computeRoute();
+}
+// 검색어로 찾을 수 있는 장소: 내 위치(출발만), 건물, 평면도 속 방·시설
+function findPlaces(q, field) {
+  const out = [];
+  const qq = q.trim().toLowerCase().replace(/\s/g, '');
+  if (field === 'from' && (!qq || '내위치현재위치|mylocation|currentlocation'.includes(qq))) out.push({ place: { kind: 'me' }, label: T('내 위치', 'My location'), sub: T('지금 있는 곳에서 출발', 'Start from where you are') });
+  if (!qq) return out;
+  const hits = findable.map(b => [b, searchScore(b, q)[0]]).filter(h => h[1] > 0).sort((a, b) => b[1] - a[1]);
+  const seen = new Set();
+  for (const [b] of hits) { if (seen.has(b.name)) continue; seen.add(b.name); out.push({ place: { kind: 'building', b }, label: b.name, sub: tr(b.kind) || T('건물', 'Building') }); }
+  for (const { b, l, it } of findRooms(q))
+    out.push({ place: { kind: 'building', b, sub: `${floorName(l)} ${it.name}` }, label: roomTitle(it), sub: `${b.name} ${floorName(l)}` });
+  return out.slice(0, 8);
+}
+function showSugg(field) {
+  routeField = field;
+  const inp = $(field === 'from' ? 'rFrom' : 'rTo'), box = $('rSugg');
+  box.replaceChildren();
+  const list = findPlaces(inp.value, field);
+  if (!list.length && inp.value.trim()) { box.appendChild(note(T(`한동대 안에서 '${inp.value.trim()}'을(를) 찾을 수 없어요.`, `No results for “${inp.value.trim()}” on the Handong campus.`), true)); return; }
+  for (const s of list) {
+    const b = document.createElement('button'); b.className = 'item';
+    b.textContent = s.label;
+    const sm = document.createElement('small'); sm.textContent = s.sub; b.appendChild(sm);
+    b.onmousedown = ev => ev.preventDefault();          // 입력칸 포커스가 먼저 빠지지 않게
+    b.onclick = () => { setPlace(field, s.place); inp.blur(); };
+    box.appendChild(b);
+  }
+}
+for (const [id, field] of [['rFrom', 'from'], ['rTo', 'to']]) {
+  const inp = $(id);
+  inp.addEventListener('focus', () => { inp.select(); showSugg(field); });
+  inp.addEventListener('input', () => showSugg(field));
+  inp.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      const first = findPlaces(inp.value, field)[0];
+      if (first) { setPlace(field, first.place); inp.blur(); }
+      else if (inp.value.trim()) showSugg(field);
+    }
+    if (e.key === 'Escape') inp.blur();
+  });
+  inp.addEventListener('blur', () => setTimeout(() => { if (routeField === field && !inp.matches(':focus')) { $('rSugg').replaceChildren(); renderRouteFields(); } }, 150));
+}
+$('routeBtn').onclick = () => { openRoute(); if (!route.from && 'geolocation' in navigator) route.from = { kind: 'me' }; renderRouteFields(); $('rTo').focus(); };
+$('rClose').onclick = closeRoute;
+$('rSwap').onclick = () => { [route.from, route.to] = [route.to, route.from]; route.arrivedTold = false; computeRoute(); };
+$('iFrom').onclick = () => selected && setPlace('from', { kind: 'building', b: selected });
+$('iTo').onclick = () => {
+  if (!selected) return;
+  if (!route.from && 'geolocation' in navigator) route.from = { kind: 'me' };
+  setPlace('to', { kind: 'building', b: selected });
+};
+
+// 내 위치가 필요할 때: 위치 기능을 조용히 켬 (지도는 움직이지 않음)
+function needMyLocation() {
+  if (!('geolocation' in navigator)) { toast(T('이 브라우저는 위치 기능을 지원하지 않아요. 출발지를 검색하거나 지도에서 골라 주세요.', 'This browser does not support location. Search for a start or pick it on the map.'), 6000); return; }
+  if (watchId !== null) return;
+  $('locate').setAttribute('aria-pressed', 'true');
+  startCompass();
+  followNext = false;
+  watchId = navigator.geolocation.watchPosition(onFix, onFixError, { enableHighAccuracy: true, maximumAge: 3000, timeout: 20000 });
+}
+// 위치가 바뀌면 (내 위치에서 출발한 경우) 남은 길을 다시 계산
+function onRouteFix() {
+  if (route.from?.kind !== 'me' || !route.to) return;
+  const now = performance.now();
+  if (route.pts && now - route.liveT < 2500) return;
+  route.liveT = now;
+  computeRoute(!!route.pts);
+}
+
+// 지도에서 고르기
+let mapPick = null;               // 'from' | 'to'
+function startMapPick(field) {
+  mapPick = field;
+  document.body.classList.add('mappick');
+  $('hint').textContent = T(`지도에서 ${field === 'from' ? '출발지' : '도착지'}를 눌러 주세요 · Esc: 취소`, `Tap the ${field === 'from' ? 'start' : 'destination'} on the map · Esc: cancel`);
+}
+function cancelMapPick() {
+  mapPick = null;
+  document.body.classList.remove('mappick');
+  $('hint').textContent = HINT;
+}
+$('rFromPick').onclick = () => startMapPick('from');
+$('rToPick').onclick = () => startMapPick('to');
+window.addEventListener('keydown', e => { if (mapPick && e.key === 'Escape') cancelMapPick(); });
+const groundPlane0 = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+let pickDown = null;
+canvas.addEventListener('pointerdown', e => { pickDown = { x: e.clientX, y: e.clientY }; });
+canvas.addEventListener('pointerup', e => {
+  if (!mapPick || !pickDown || Math.hypot(e.clientX - pickDown.x, e.clientY - pickDown.y) > 5) return;
+  setNdc(e);
+  const b = ray.intersectObjects(meshes, false)[0]?.object.userData.item;
+  const p = ray.ray.intersectPlane(groundPlane0, new THREE.Vector3());
+  const field = mapPick;
+  if (b) { cancelMapPick(); setPlace(field, { kind: 'building', b }); return; }
+  if (!p || !inCampus(p.x, -p.z)) { toast(T('한동대 밖이에요. 캠퍼스 안을 눌러 주세요.', 'That is outside Handong. Tap inside the campus.'), 4000); return; }
+  cancelMapPick();
+  const inB = buildingAt(p.x, -p.z);
+  setPlace(field, inB ? { kind: 'building', b: inB } : { kind: 'spot', x: p.x, y: -p.z });
+});
+
+// ---------- 크기 ----------
+let started = false;
+const onResize = () => {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  if (!w || !h) return;                    // 숨겨진 탭 등에서 크기가 0이면 카메라가 NaN이 되므로 건너뜀
+  renderer.setSize(w, h, false);
+  wake();
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  if (!started) {
+    started = true;
+    controls.target.copy(EXT.center);
+    camera.position.copy(posFrom(EXT.center, VIEW3D.polar, VIEW3D.azim, fitDist(VIEW3D)));
+    controls.update();
+  }
+};
+new ResizeObserver(onResize).observe(stage);
+onResize();                                // 크기 변화 알림을 기다리지 않고 바로 한 번 맞춤
+
+// ---------- 그리기 ----------
+const needle = $('needle');
+let lastFrame = 0, lastKey = '', lastDraw = 0;
+const stateKey = () => {
+  const p = camera.position, q = camera.quaternion, m = me.position;
+  return [p.x.toFixed(2), p.y.toFixed(2), p.z.toFixed(2), q.x.toFixed(5), q.y.toFixed(5), q.z.toFixed(5), flat.toFixed(4), nightK.toFixed(3), selected?.key, hovered?.key, planView?.level, planView?.hi, planLabels.length, routeGroup.children.length, showLabels, me.visible, m.x.toFixed(1), m.z.toFixed(1), headingDeg === null ? '' : Math.round(headingDeg)].join();
+};
+const setQuality = q => { quality = q; renderer.setPixelRatio(FULL * q); };
+function frame(now) {
+  if (now - lastFrame < 11) { requestAnimationFrame(frame); return; }   // 240Hz 화면에서도 초당 60번 정도만
+  const gap = now - lastFrame; lastFrame = now;
+  if (!started) { requestAnimationFrame(frame); return; }   // 화면 크기를 알기 전에는 그리지 않음
+  if (pendingOpen && !tween) { const p = pendingOpen; pendingOpen = null; select(p.b, { level: p.level, hi: p.hi }); }
+  if (tween) {
+    const k = ease(Math.min(1, (now - tween.t0) / tween.ms));
+    controls.target.lerpVectors(tween.from.t, tween.to.t, k);
+    camera.position.lerpVectors(tween.from.p, tween.to.p, k);
+    camera.lookAt(controls.target);
+    if (k === 1) { tween = null; controls.enabled = true; }
+  }
+  applyWheelZoom();
+  controls.update();
+
+  // 캠퍼스 밖으로 너무 멀리 나가지 않게 (커서 기준 확대로 중심이 옮겨질 때)
+  const t = controls.target, m = 120;
+  const cx = THREE.MathUtils.clamp(t.x, EXT.x0 - m, EXT.x1 + m), cz = THREE.MathUtils.clamp(t.z, EXT.z0 - m, EXT.z1 + m);
+  if (cx !== t.x || cz !== t.z) { camera.position.x += cx - t.x; camera.position.z += cz - t.z; t.x = cx; t.z = cz; }
+
+  flat += (flatTarget - flat) * 0.15;
+  const goal = theme === 'night' ? 1 : 0;
+  const nowT = performance.now(); nightK += (goal - nightK) * (1 - Math.exp(-(nowT - paintT) / 200)); paintT = nowT;   // 느린 기기에서도 1초쯤이면 다 바뀜
+  if (Math.abs(goal - nightK) < 0.002) nightK = goal;
+  for (const b of buildings) b.mesh.scale.y = flat;
+  if (Math.abs(flat - shadowFlat) > 0.001) { renderer.shadowMap.needsUpdate = true; shadowFlat = flat; }
+  planGroup.scale.y = flat; treeGroup.scale.y = flat;
+
+  if (ring.visible) {
+    const p = Math.min(0.45, (now - ring.userData.t0) / 1800);     // 한 번 퍼진 뒤 멈춤
+    if (p < 0.45) wake(100);
+    const r = ring.userData.r * (1 + p * 0.9);
+    ring.scale.set(r, 1, r);
+    ringMat.opacity = (1 - p) * 0.9;
+  }
+
+  const key = stateKey(), moving = key !== lastKey;
+  lastKey = key;
+  if (moving) {
+    wake(250);
+    if (gap < 400) slow = slow * 0.8 + gap * 0.2;                       // 움직이는 동안의 평균 간격
+    if (slow > 24 && quality > 0.7) { setQuality(quality > 0.9 ? 0.85 : 0.7); slow = 16; }
+  } else if (now > awakeUntil) {
+    if (quality < 1) { setQuality(1); slow = 16; }                        // 멈추면 다시 선명하게
+    else if (now - lastDraw < 2000) { requestAnimationFrame(frame); return; }   // 바뀐 게 없으면 쉬기
+  }
+  lastDraw = now;
+  paint();
+  renderer.render(scene, camera);
+  updateMe();
+  updateLabels();
+
+  const s = angles();
+  needle.setAttribute('transform', `rotate(${THREE.MathUtils.radToDeg(s.theta).toFixed(1)} 18 18)`);
+  if (!tiltDragging) {
+    const deg = Math.round(THREE.MathUtils.radToDeg(s.phi));
+    if (+tilt.value !== deg) tilt.value = deg;
+    tiltOut.textContent = deg + '°';
+  }
+  requestAnimationFrame(frame);
+}
+document.fonts.ready.then(() => [...named, ...GROUNDS].forEach(b => (b.label.w = 0)));
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
