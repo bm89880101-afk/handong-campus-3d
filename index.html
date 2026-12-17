@@ -209,7 +209,8 @@
     input[type=search], .rfield input { font-size: 16px; }
     .app { flex-direction: column-reverse; height: 100%; height: 100dvh; }
     /* aside는 자리(아래 38%)만 차지하고, 실제 판은 그 위로 늘어나며 지도를 덮음 (지도 크기는 그대로) */
-    aside { width: 100%; height: 38%; border-right: 0; position: relative; z-index: 5; background: none; }
+    aside { width: 100%; height: 38%; border-right: 0; position: relative; z-index: 5; background: none; transition: height .25s ease; }
+    aside.dragging { transition: none; }
     .sheet { display: flex; flex-direction: column; position: absolute; left: 0; right: 0; bottom: 0; height: 100%;
       background: var(--panel); border-top: 1px solid var(--line); border-radius: 14px 14px 0 0;
       box-shadow: 0 -4px 16px rgba(0, 0, 0, .08); transition: height .25s ease, background-color .5s; overflow: hidden; }
@@ -2302,19 +2303,32 @@ canvas.addEventListener('pointerup', e => {
 // ---------- 크기 ----------
 let started = false;
 // ---------- 휴대폰: 검색창 부분을 잡고 위로 올리면 목록 판이 화면 위까지 올라옴 ----------
-const sheet = $('sheet');
+// 판의 세 높이: low(검색창까지만 보임) · mid(처음 높이, 화면 아래 38%) · open(화면 위까지)
+// low~mid 사이는 지도 칸 자체가 커지고 작아지며, mid보다 위로는 판이 지도 위를 덮음
+const sheet = $('sheet'), sideBox = sheet.parentElement, appBox = document.querySelector('.app');
 const phone = matchMedia('(max-width: 760px)');
-let sheetOpen = false, sheetDrag = null, eatClick = false;
-const sheetMin = () => sheet.parentElement.clientHeight;
-const sheetMax = () => Math.max(sheetMin(), document.querySelector('.app').clientHeight - 56);
-function setSheet(open) {
-  sheetOpen = open;
-  sheet.style.height = open ? sheetMax() + 'px' : '';
+let sheetState = 'mid', sheetDrag = null, eatClick = false;
+const sheetH = {
+  low: () => { const hd = sheet.querySelector('.head'); return Math.round(hd.offsetTop + hd.offsetHeight + 4); },
+  mid: () => Math.round(appBox.clientHeight * 0.38),
+  open: () => appBox.clientHeight - 56,
+};
+const sheetNow = () => sheet.offsetHeight;
+function applySheet(h) {
+  const mid = sheetH.mid();
+  if (h <= mid) { sideBox.style.height = h + 'px'; sheet.style.height = ''; }
+  else { sideBox.style.height = ''; sheet.style.height = h + 'px'; }
+}
+function setSheet(state) {
+  sheetState = state;
+  if (!phone.matches) { sideBox.style.height = sheet.style.height = ''; return; }
+  if (state === 'mid') { sideBox.style.height = sheet.style.height = ''; return; }
+  applySheet(sheetH[state]());
 }
 for (const el of [$('grab'), sheet.querySelector('.head')]) {
   el.addEventListener('pointerdown', e => {
     if (!phone.matches || e.button > 0) return;
-    sheetDrag = { id: e.pointerId, y: e.clientY, h: sheet.offsetHeight, moved: false, el };
+    sheetDrag = { id: e.pointerId, y: e.clientY, h: sheetNow(), moved: false, el };
   });
 }
 window.addEventListener('pointermove', e => {
@@ -2324,25 +2338,32 @@ window.addEventListener('pointermove', e => {
   if (!d.moved) {
     if (Math.abs(dy) < 8) return;          // 살짝 누른 것은 그냥 누르기(검색창 입력 등)로 둠
     d.moved = true;
-    sheet.classList.add('dragging');
+    sheet.classList.add('dragging'); sideBox.classList.add('dragging');
   }
-  sheet.style.height = THREE.MathUtils.clamp(d.h + dy, sheetMin(), sheetMax()) + 'px';
+  applySheet(THREE.MathUtils.clamp(d.h + dy, sheetH.low(), sheetH.open()));
 });
 const endSheetDrag = e => {
   const d = sheetDrag;
   if (!d || e.pointerId !== d.id) return;
   sheetDrag = null;
-  if (!d.moved) { if (d.el.id === 'grab') setSheet(!sheetOpen); return; }   // 손잡이를 톡 누르면 열고 닫기
-  sheet.classList.remove('dragging');
-  const moved = sheet.offsetHeight - d.h;
-  setSheet(Math.abs(moved) > 40 ? moved > 0 : sheetOpen);  // 조금만 끌면 원래대로, 충분히 끌면 그쪽으로
+  if (!d.moved) { if (d.el.id === 'grab') setSheet(sheetState === 'open' ? 'mid' : 'open'); return; }   // 손잡이를 톡 누르면 열고 닫기
+  sheet.classList.remove('dragging'); sideBox.classList.remove('dragging');
+  const h = sheetNow(), moved = h - d.h;
+  let next = sheetState;
+  if (Math.abs(moved) > 40) {              // 조금만 끌면 원래대로, 충분히 끌면 그 방향의 가장 가까운 높이로
+    const cand = ['low', 'mid', 'open'].filter(s => moved > 0 ? sheetH[s]() > d.h + 1 : sheetH[s]() < d.h - 1);
+    if (cand.length) next = cand.reduce((a, b) => Math.abs(sheetH[a]() - h) <= Math.abs(sheetH[b]() - h) ? a : b);
+  }
+  setSheet(next);
   eatClick = true; setTimeout(() => { eatClick = false; }, 0);              // 끌기가 끝난 자리의 버튼이 눌리지 않게
 };
 window.addEventListener('pointerup', endSheetDrag);
 window.addEventListener('pointercancel', endSheetDrag);
 sheet.addEventListener('click', e => { if (eatClick) { e.stopPropagation(); e.preventDefault(); } }, true);
-phone.addEventListener('change', () => setSheet(false));
-window.addEventListener('resize', () => { if (sheetOpen) setSheet(true); });
+// 검색창만 보이게 내려 둔 상태에서 검색하면 결과가 보이도록 처음 높이로 올림
+$('q').addEventListener('focus', () => { if (phone.matches && sheetState === 'low') setSheet('mid'); });
+phone.addEventListener('change', () => setSheet('mid'));
+window.addEventListener('resize', () => { if (sheetState !== 'mid') setSheet(sheetState); });
 
 const onResize = () => {
   const w = stage.clientWidth, h = stage.clientHeight;
