@@ -184,10 +184,24 @@
   .credit { position: absolute; right: 14px; bottom: 8px; font-size: 11px; color: var(--muted); }
   .hint { position: absolute; left: 14px; bottom: 8px; font-size: 11.5px; color: var(--muted); }
 
+  /* 컴퓨터에서는 판(sheet)이 없는 것처럼 보이고, 휴대폰에서만 끌어올리는 판이 됨 */
+  .sheet { display: contents; }
+  .grab { display: none; }
+
   @media (max-width: 760px) {
-    .app { flex-direction: column-reverse; }
-    aside { width: 100%; height: 38%; border-right: 0; border-top: 1px solid var(--line); }
-    .head { padding: 14px 16px 10px; }
+    html, body { overflow: hidden; overscroll-behavior: none; }
+    .app { flex-direction: column-reverse; height: 100%; height: 100dvh; }
+    /* aside는 자리(아래 38%)만 차지하고, 실제 판은 그 위로 늘어나며 지도를 덮음 (지도 크기는 그대로) */
+    aside { width: 100%; height: 38%; border-right: 0; position: relative; z-index: 5; background: none; }
+    .sheet { display: flex; flex-direction: column; position: absolute; left: 0; right: 0; bottom: 0; height: 100%;
+      background: var(--panel); border-top: 1px solid var(--line); border-radius: 14px 14px 0 0;
+      box-shadow: 0 -4px 16px rgba(0, 0, 0, .08); transition: height .25s ease, background-color .5s; overflow: hidden; }
+    .sheet.dragging { transition: none; }
+    .grab { display: block; flex: none; height: 18px; touch-action: none; cursor: grab; }
+    .grab::before { content: ""; display: block; width: 38px; height: 4px; margin: 8px auto 0; border-radius: 2px; background: var(--line); }
+    .sheet .head { touch-action: none; }      /* 검색창 부분을 잡고 끌면 화면 대신 판이 움직임 */
+    .list, .plan-list, .route { overscroll-behavior: contain; }
+    .head { padding: 4px 16px 10px; }
     .head p { display: none; }
     h1 { margin-bottom: 10px; }
     .info { margin: 0 16px 10px; }
@@ -200,6 +214,8 @@
 <body>
 <div class="app">
   <aside>
+   <div class="sheet" id="sheet">
+    <div class="grab" id="grab" aria-hidden="true"></div>
     <div class="head">
       <div class="langs" role="group" aria-label="언어 / Language"><button id="langKo" lang="ko">한국어</button><button id="langEn" lang="en">English</button></div>
       <h1>한동대학교 캠퍼스</h1>
@@ -228,6 +244,7 @@
       <div class="plan" id="iPlan"></div>
     </section>
     <nav class="list" id="list"></nav>
+   </div>
   </aside>
 
   <main class="stage" id="stage">
@@ -2200,6 +2217,49 @@ canvas.addEventListener('pointerup', e => {
 
 // ---------- 크기 ----------
 let started = false;
+// ---------- 휴대폰: 검색창 부분을 잡고 위로 올리면 목록 판이 화면 위까지 올라옴 ----------
+const sheet = $('sheet');
+const phone = matchMedia('(max-width: 760px)');
+let sheetOpen = false, sheetDrag = null, eatClick = false;
+const sheetMin = () => sheet.parentElement.clientHeight;
+const sheetMax = () => Math.max(sheetMin(), document.querySelector('.app').clientHeight - 56);
+function setSheet(open) {
+  sheetOpen = open;
+  sheet.style.height = open ? sheetMax() + 'px' : '';
+}
+for (const el of [$('grab'), sheet.querySelector('.head')]) {
+  el.addEventListener('pointerdown', e => {
+    if (!phone.matches || e.button > 0) return;
+    sheetDrag = { id: e.pointerId, y: e.clientY, h: sheet.offsetHeight, moved: false, el };
+  });
+}
+window.addEventListener('pointermove', e => {
+  const d = sheetDrag;
+  if (!d || e.pointerId !== d.id) return;
+  const dy = d.y - e.clientY;
+  if (!d.moved) {
+    if (Math.abs(dy) < 8) return;          // 살짝 누른 것은 그냥 누르기(검색창 입력 등)로 둠
+    d.moved = true;
+    sheet.classList.add('dragging');
+  }
+  sheet.style.height = THREE.MathUtils.clamp(d.h + dy, sheetMin(), sheetMax()) + 'px';
+});
+const endSheetDrag = e => {
+  const d = sheetDrag;
+  if (!d || e.pointerId !== d.id) return;
+  sheetDrag = null;
+  if (!d.moved) { if (d.el.id === 'grab') setSheet(!sheetOpen); return; }   // 손잡이를 톡 누르면 열고 닫기
+  sheet.classList.remove('dragging');
+  const moved = sheet.offsetHeight - d.h;
+  setSheet(Math.abs(moved) > 40 ? moved > 0 : sheetOpen);  // 조금만 끌면 원래대로, 충분히 끌면 그쪽으로
+  eatClick = true; setTimeout(() => { eatClick = false; }, 0);              // 끌기가 끝난 자리의 버튼이 눌리지 않게
+};
+window.addEventListener('pointerup', endSheetDrag);
+window.addEventListener('pointercancel', endSheetDrag);
+sheet.addEventListener('click', e => { if (eatClick) { e.stopPropagation(); e.preventDefault(); } }, true);
+phone.addEventListener('change', () => setSheet(false));
+window.addEventListener('resize', () => { if (sheetOpen) setSheet(true); });
+
 const onResize = () => {
   const w = stage.clientWidth, h = stage.clientHeight;
   if (!w || !h) return;                    // 숨겨진 탭 등에서 크기가 0이면 카메라가 NaN이 되므로 건너뜀
