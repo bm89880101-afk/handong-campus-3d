@@ -2,7 +2,7 @@
 <html lang="ko" data-theme="day">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>한동대학교 캠퍼스 3D</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
@@ -109,6 +109,18 @@
     background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 6px;
     padding: 8px 12px; font-size: 13px; box-shadow: 0 4px 16px rgba(0, 0, 0, .08); }
   .toast[hidden] { display: none; }
+  /* 위치를 쓸 수 없을 때 켜는 방법 안내 */
+  .lochelp { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(420px, calc(100% - 24px));
+    max-height: calc(100% - 24px); overflow-y: auto; z-index: 50; background: var(--panel); color: var(--fg);
+    border: 1px solid var(--line); border-radius: 12px; padding: 18px 18px 14px; box-shadow: 0 10px 40px rgba(0, 0, 0, .25); font-size: 14px; line-height: 1.5; }
+  .lochelp[hidden] { display: none; }
+  .lochelp h3 { margin: 0 0 6px; font-size: 16px; }
+  .lochelp p { margin: 6px 0; color: var(--muted); font-size: 13px; }
+  .lochelp ol { margin: 8px 0; padding-left: 20px; }
+  .lochelp li { margin: 4px 0; }
+  .lochelp b { color: var(--fg); }
+  .lochelp .rbtns { justify-content: flex-end; margin-top: 12px; }
+  .lochelp .rbtns button { height: 36px; padding: 0 14px; font-size: 14px; }
   /* 평면도 */
   .edlink { display: inline-block; margin-top: 8px; font-size: 12px; color: var(--muted); }
   .edlink:hover { color: var(--accent); }
@@ -190,6 +202,11 @@
 
   @media (max-width: 760px) {
     html, body { overflow: hidden; overscroll-behavior: none; }
+    /* 핀치는 지도만 확대하고 화면(페이지) 자체는 커지지 않게: 지도 위는 모두 지도가 받고, 판은 위아래 스크롤만 */
+    #stage, #stage * { touch-action: none; }
+    aside { touch-action: pan-y; }
+    /* 아이폰은 16px보다 작은 입력칸을 누르면 화면을 저절로 확대하므로 16px로 */
+    input[type=search], .rfield input { font-size: 16px; }
     .app { flex-direction: column-reverse; height: 100%; height: 100dvh; }
     /* aside는 자리(아래 38%)만 차지하고, 실제 판은 그 위로 늘어나며 지도를 덮음 (지도 크기는 그대로) */
     aside { width: 100%; height: 38%; border-right: 0; position: relative; z-index: 5; background: none; }
@@ -1073,7 +1090,7 @@ function updateLabels() {
 
 // ---------- 조작 ----------
 // 한 손가락(왼쪽 버튼) 끌기 = 이동, 두 손가락 = 회전·확대, 마우스 오른쪽 버튼 끌기 = 회전, 휠 = 확대
-const HINT = matchMedia('(pointer: coarse)').matches ? T('한 손가락: 이동 · 두 손가락: 회전·확대', 'One finger: move · Two fingers: rotate and zoom') : T('드래그: 이동 · 두 손가락 좌우(오른쪽 버튼 드래그): 회전 · 핀치·휠: 확대', 'Drag: move · Swipe sideways or right-drag: rotate · Pinch or wheel: zoom');
+const HINT = matchMedia('(pointer: coarse)').matches ? T('한 손가락: 이동 · 두 손가락 벌리기: 확대 · 비틀기: 회전', 'One finger: move · Pinch: zoom · Twist: rotate') : T('드래그: 이동 · 두 손가락 좌우(오른쪽 버튼 드래그): 회전 · 핀치·휠: 확대', 'Drag: move · Swipe sideways or right-drag: rotate · Pinch or wheel: zoom');
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
 controls.dampingFactor = 0.25;
@@ -1084,7 +1101,9 @@ controls.enablePan = true;
 controls.screenSpacePanning = false;         // 땅을 따라 이동
 controls.zoomToCursor = true;
 controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
-controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
+// 두 손가락: 벌리고 오므리면 확대, 같이 움직이면 이동. 회전은 손가락을 비틀 때만 (아래 '비틀기')
+// (예전에는 두 손가락의 가운데가 조금만 움직여도 크게 돌고 기울어져, 확대하려다 지도가 혼자 도는 것처럼 보였음)
+controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
 $('hint').textContent = HINT;
 
 const VIEW3D = { polar: 0.95, azim: -0.25, fit: 1.35 };
@@ -1184,22 +1203,45 @@ canvas.addEventListener('pointermove', e => {
   if (!twist || tween) return;
   const a = fingerAngle(), d = Math.atan2(Math.sin(a - twist.last), Math.cos(a - twist.last));
   twist.last = a; twist.sum += d;
-  if (!twist.on && Math.abs(twist.sum) > 0.15) twist.on = true;
+  if (!twist.on && Math.abs(twist.sum) > 0.25) twist.on = true;   // 약 15° 넘게 비틀어야 회전 시작
   else if (twist.on) orbitBy(d, 0);
 });
 for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, endFinger);
 
+// 손가락마다 지도가 꽉 붙잡아 둠: 이름표나 버튼 위에서 손가락을 떼도 '뗐다'는 걸 놓치지 않게
+// (놓치면 그 뒤로는 한 손가락으로 끌어도 두 손가락처럼 지도가 혼자 돌고 확대됨)
+const liveTouches = new Set();
+canvas.addEventListener('pointerdown', e => {
+  if (e.pointerType !== 'touch') return;
+  liveTouches.add(e.pointerId);
+  try { canvas.setPointerCapture(e.pointerId); } catch { /* 이미 끝난 손가락 */ }
+});
+for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, e => liveTouches.delete(e.pointerId));
+// 이미 끝난 손가락을 놓아줄 때 오류가 나지 않게
+canvas.releasePointerCapture = function (id) { try { HTMLElement.prototype.releasePointerCapture.call(this, id); } catch { /* 없음 */ } };
+// 화면에 손가락이 하나도 없는데 아직 누르고 있다고 여기는 손가락이 남아 있으면 정리
+function flushTouches(e) {
+  if (e.touches.length) return;
+  for (const id of [...liveTouches]) canvas.dispatchEvent(new PointerEvent('pointerup', { pointerId: id, pointerType: 'touch', isPrimary: true }));
+  liveTouches.clear(); fingers.clear(); twist = null;
+}
+window.addEventListener('touchend', flushTouches, true);
+window.addEventListener('touchcancel', flushTouches, true);
+
 // macOS Safari: 두 손가락 돌리기(rotate)·핀치 제스처를 그대로 반영
+// (아이폰 Safari는 손가락 핀치에도 이 신호를 함께 보내므로, 손가락이 닿아 있을 때는 무시해 두 번 돌거나 확대되지 않게)
 let gestureBase = null;
 stage.addEventListener('gesturestart', e => { e.preventDefault(); gestureBase = { rot: 0, scale: 1 }; });
 stage.addEventListener('gesturechange', e => {
   e.preventDefault();
-  if (!gestureBase || tween) return;
+  if (!gestureBase || tween || liveTouches.size || fingers.size) return;
   orbitBy(THREE.MathUtils.degToRad(e.rotation - gestureBase.rot), 0);
   zoomAt(e, gestureBase.scale / e.scale);
   gestureBase = { rot: e.rotation, scale: e.scale };
 });
 stage.addEventListener('gestureend', e => { e.preventDefault(); gestureBase = null; });
+// 아이폰: 판이나 버튼 위에서 핀치해도 화면(페이지) 자체가 확대되지 않게
+for (const t of ['gesturestart', 'gesturechange']) document.addEventListener(t, e => e.preventDefault(), { passive: false });
 
 // ---------- 각도 ----------
 const tilt = $('tilt'), tiltOut = $('tiltOut');
@@ -1762,12 +1804,54 @@ function onFix(pos) {
     toast(accuracy > 100 ? T(`위치 오차가 약 ${Math.round(accuracy)}m로 커요. 건물 안이면 조금 기다려 주세요.`, `Your location may be off by about ${Math.round(accuracy)} m. If you are indoors, wait a moment.`) : T('내 위치를 표시했어요.', 'Showing your location.'));
   }
 }
+// 위치를 쓸 수 없을 때: 쓰는 기기·브라우저에 맞춰 켜는 방법을 단계별로 보여 줌 (닫을 때까지 남아 있음)
+function locHelp(code) {
+  const ua = navigator.userAgent;
+  const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const android = /Android/.test(ua);
+  const inApp = /KAKAOTALK|Instagram|NAVER|FBAN|FBAV|Line\//i.test(ua);
+  const iosChrome = ios && /CriOS/.test(ua);
+  const step = (ko, en) => `<li>${T(ko, en)}</li>`;
+  let title, why, steps = '';
+  if (code === 3) {
+    title = T('위치를 찾는 데 시간이 너무 걸려요', 'Finding your location is taking too long');
+    why = T('건물 안이나 지하에서는 위치가 잘 안 잡혀요.', 'Location is hard to get indoors or underground.');
+    steps = step('창가나 건물 밖으로 나가 주세요.', 'Move near a window or outside.')
+      + step('휴대폰의 <b>위치(GPS)</b>가 켜져 있는지 확인해 주세요.', 'Make sure <b>Location (GPS)</b> is on.')
+      + step('<b>다시 시도</b>를 눌러 주세요.', 'Tap <b>Try again</b>.');
+  } else {
+    const blocked = code === 1;
+    title = blocked ? T('위치 권한이 꺼져 있어요', 'Location is blocked') : T('휴대폰 위치가 꺼져 있는 것 같아요', 'Your device location seems to be off');
+    why = T('아래 순서대로 켠 뒤 <b>다시 시도</b>를 눌러 주세요.', 'Turn it on as below, then tap <b>Try again</b>.');
+    if (inApp) steps += step('카카오톡·인스타그램 같은 앱 안에서 열었다면 위치가 막혀 있어요. 오른쪽 위나 아래의 <b>⋮ / 공유</b> 메뉴에서 <b>다른 브라우저로 열기</b>를 눌러 Chrome이나 Safari로 열어 주세요.',
+      'If you opened this inside an app like KakaoTalk or Instagram, location is blocked there. Use the <b>⋮ / Share</b> menu and choose <b>Open in browser</b>.');
+    if (ios) {
+      steps += step('<b>설정</b> 앱 → <b>개인정보 보호 및 보안</b> → <b>위치 서비스</b>를 켜 주세요.', 'Open <b>Settings</b> → <b>Privacy &amp; Security</b> → turn on <b>Location Services</b>.');
+      if (iosChrome) steps += step('같은 화면에서 <b>Chrome</b> → <b>앱을 사용하는 동안</b>을 골라 주세요.', 'On the same screen, tap <b>Chrome</b> → <b>While Using the App</b>.');
+      else if (blocked) steps += step('같은 화면 아래 <b>Safari 웹 사이트</b> → <b>앱을 사용하는 동안</b>을 골라 주세요.', 'Below on the same screen, tap <b>Safari Websites</b> → <b>While Using the App</b>.')
+        + step('Safari로 돌아와 주소창 왼쪽 <b>가가(aA)</b> 버튼 → <b>웹 사이트 설정</b> → <b>위치</b> → <b>허용</b>을 골라 주세요.', 'Back in Safari, tap <b>aA</b> in the address bar → <b>Website Settings</b> → <b>Location</b> → <b>Allow</b>.');
+    } else if (android) {
+      steps += step('화면 맨 위를 아래로 쓸어내려 <b>위치</b>를 켜 주세요.', 'Swipe down from the top of the screen and turn on <b>Location</b>.');
+      if (blocked) steps += step('주소창 왼쪽 아이콘(자물쇠나 설정 모양) → <b>권한</b> → <b>위치</b>를 <b>허용</b>으로 바꿔 주세요.', 'Tap the icon left of the address bar → <b>Permissions</b> → set <b>Location</b> to <b>Allow</b>.')
+        + step('그래도 안 되면 <b>설정</b> 앱 → <b>애플리케이션</b> → 쓰는 브라우저(Chrome 등) → <b>권한</b> → <b>위치</b> → <b>허용</b>.', 'Still blocked? <b>Settings</b> → <b>Apps</b> → your browser → <b>Permissions</b> → <b>Location</b> → <b>Allow</b>.');
+    } else {
+      if (blocked) steps += step('주소창 왼쪽 아이콘 → <b>위치</b>를 <b>허용</b>으로 바꿔 주세요.', 'Click the icon left of the address bar and set <b>Location</b> to <b>Allow</b>.');
+      steps += step('Windows는 <b>설정</b> → <b>개인 정보 및 보안</b> → <b>위치</b>를 켜 주세요.', 'On Windows: <b>Settings</b> → <b>Privacy &amp; security</b> → turn on <b>Location</b>.');
+    }
+  }
+  let box = $('lochelp');
+  if (!box) { box = document.createElement('div'); box.id = 'lochelp'; box.className = 'lochelp'; box.setAttribute('role', 'dialog'); document.body.append(box); }
+  box.innerHTML = `<h3>${title}</h3><p>${why}</p><ol>${steps}</ol>`
+    + `<p>${T('바꾼 뒤에도 안 되면 페이지를 새로고침해 주세요. 위치 없이도 길찾기 출발지를 검색하거나 <b>지도에서</b>로 고를 수 있어요.', 'If it still fails, reload the page. Without location, you can search for a start point or pick it with <b>On map</b>.')}</p>`
+    + `<div class="rbtns"><button class="mini" id="lhClose">${T('닫기', 'Close')}</button><button class="routebtn" id="lhRetry">${T('다시 시도', 'Try again')}</button></div>`;
+  box.hidden = false;
+  $('lhClose').onclick = () => { box.hidden = true; };
+  $('lhRetry').onclick = () => { box.hidden = true; if (watchId === null) $('locate').click(); };
+}
 function onFixError(err) {
-  const msg = err.code === 1 ? T('위치 권한이 꺼져 있어요. 브라우저 주소창의 위치 설정에서 허용해 주세요.', 'Location is blocked. Allow it in your browser’s site settings.')
-    : err.code === 3 ? T('위치를 찾는 데 시간이 너무 걸려요. 잠시 후 다시 눌러 주세요.', 'Finding your location is taking too long. Try again in a moment.')
-    : T('위치를 가져오지 못했어요.', 'Could not get your location.');
-  toast(msg, 6000);
+  $('toast').hidden = true;
   stopLocate();
+  locHelp(err.code);
 }
 function stopLocate() {
   if (watchId !== null) navigator.geolocation.clearWatch(watchId);
