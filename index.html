@@ -1300,6 +1300,7 @@ function select(b, opt = {}) {
   renderList();
   ring.visible = !!b && !b.ground;
   if (!b) { $('info').classList.remove('on'); clearPlan(); return; }
+  window.raiseSheet?.();                   // 휴대폰에서 판을 낮게 내려 둔 상태면 건물 정보가 보이게 올림
   // 평면도가 있으면 층을 골라 건물 안을 보여 줌
   const floors = planFloors(b);
   if (floors.length) {
@@ -2181,7 +2182,7 @@ function placeRouteTags(W, H, placed) {
 
 // ---- 길찾기 칸 (출발·도착 입력, 추천 목록) ----
 let routeField = null;            // 지금 입력 중인 칸: 'from' | 'to'
-function openRoute() { $('route').hidden = false; document.body.classList.add('routing'); }
+function openRoute() { $('route').hidden = false; document.body.classList.add('routing'); window.raiseSheet?.(); }
 function closeRoute() {
   $('route').hidden = true; document.body.classList.remove('routing');
   route.from = route.to = null; route.arrivedTold = false;
@@ -2346,7 +2347,7 @@ const endSheetDrag = e => {
   const d = sheetDrag;
   if (!d || e.pointerId !== d.id) return;
   sheetDrag = null;
-  if (!d.moved) { if (d.el.id === 'grab') setSheet(sheetState === 'open' ? 'mid' : 'open'); return; }   // 손잡이를 톡 누르면 열고 닫기
+  if (!d.moved) { if (d.el.id === 'grab') setSheet(sheetState === 'open' ? 'low' : 'open'); return; }   // 손잡이를 톡 누르면 열고 닫기
   sheet.classList.remove('dragging'); sideBox.classList.remove('dragging');
   const h = sheetNow(), moved = h - d.h;
   let next = sheetState;
@@ -2361,9 +2362,14 @@ window.addEventListener('pointerup', endSheetDrag);
 window.addEventListener('pointercancel', endSheetDrag);
 sheet.addEventListener('click', e => { if (eatClick) { e.stopPropagation(); e.preventDefault(); } }, true);
 // 검색창만 보이게 내려 둔 상태에서 검색하면 결과가 보이도록 처음 높이로 올림
-$('q').addEventListener('focus', () => { if (phone.matches && sheetState === 'low') setSheet('mid'); });
-phone.addEventListener('change', () => setSheet('mid'));
+window.raiseSheet = () => { if (phone.matches && sheetState === 'low') setSheet('mid'); };
+$('q').addEventListener('focus', window.raiseSheet);
+phone.addEventListener('change', () => setSheet('low'));
 window.addEventListener('resize', () => { if (sheetState !== 'mid') setSheet(sheetState); });
+// 처음에는 낮게(검색창만 보이게) 시작해서 지도를 넓게 보여 줌. 처음 그릴 때 깜빡이지 않게 전환 효과 없이 맞춤
+sheetState = 'low';
+if (phone.matches) { sideBox.classList.add('dragging'); setSheet('low'); sideBox.offsetHeight; sideBox.classList.remove('dragging'); }
+document.fonts?.ready.then(() => { if (phone.matches && sheetState === 'low' && !sheetDrag) setSheet('low'); });   // 글꼴이 늦게 와서 높이가 바뀐 경우 다시 맞춤
 
 const onResize = () => {
   const w = stage.clientWidth, h = stage.clientHeight;
