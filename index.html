@@ -203,6 +203,7 @@
   @media (max-width: 760px) {
     html, body { overflow: hidden; overscroll-behavior: none; }
     /* 핀치는 지도만 확대하고 화면(페이지) 자체는 커지지 않게: 지도 위는 모두 지도가 받고, 판은 위아래 스크롤만 */
+    html, body, .app, .lochelp { touch-action: manipulation; }   /* 두 번 톡톡 눌러도 페이지가 확대되지 않게 */
     #stage, #stage * { touch-action: none; }
     aside { touch-action: pan-y; }
     /* 아이폰은 16px보다 작은 입력칸을 누르면 화면을 저절로 확대하므로 16px로 */
@@ -1102,9 +1103,7 @@ controls.enablePan = true;
 controls.screenSpacePanning = false;         // 땅을 따라 이동
 controls.zoomToCursor = true;
 controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
-// 두 손가락: 벌리고 오므리면 확대, 같이 움직이면 이동. 회전은 손가락을 비틀 때만 (아래 '비틀기')
-// (예전에는 두 손가락의 가운데가 조금만 움직여도 크게 돌고 기울어져, 확대하려다 지도가 혼자 도는 것처럼 보였음)
-controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
+controls.touches = { ONE: THREE.TOUCH.PAN, TWO: null };   // 두 손가락은 아래 '휴대폰 두 손가락'에서 직접 처리
 $('hint').textContent = HINT;
 
 const VIEW3D = { polar: 0.95, azim: -0.25, fit: 1.35 };
@@ -1188,24 +1187,50 @@ function applyWheelZoom() {
   zoomAt(wheelAt, Math.exp(d));
 }
 
-// 휴대폰: 두 손가락을 비틀면 지도도 같이 돎 (확대하다 살짝 틀어진 것은 무시)
+// 휴대폰 두 손가락: 지도 앱처럼 손가락 밑의 땅이 손가락을 그대로 따라오게 (이동 + 확대 + 회전을 한 번에)
+// - 회전은 두 손가락 가운데를 중심으로 돎 (예전에는 화면 가운데를 중심으로 돌아서 지도가 손가락에서 미끄러졌음)
+// - 확대하다 살짝 틀어진 것은 무시하고, 10° 넘게 비틀면 그때부터 손가락만큼 돎
 const fingers = new Map();
-let twist = null;
-const fingerAngle = () => { const [a, b] = [...fingers.values()]; return Math.atan2(b[1] - a[1], b[0] - a[0]); };
-const endFinger = e => { fingers.delete(e.pointerId); twist = null; };
+let two = null;
+const UPV = new THREE.Vector3(0, 1, 0), turnQ = new THREE.Quaternion();
+const twoNow = () => {
+  const [a, b] = [...fingers.values()];
+  return { mid: { clientX: (a[0] + b[0]) / 2, clientY: (a[1] + b[1]) / 2 }, dist: Math.hypot(b[0] - a[0], b[1] - a[1]), ang: Math.atan2(b[1] - a[1], b[0] - a[0]) };
+};
+const groundUnder = pt => { setNdc(pt); return ray.ray.intersectPlane(groundPlane, new THREE.Vector3()); };
+function turnAround(p, a) {
+  turnQ.setFromAxisAngle(UPV, a);
+  camera.position.sub(p).applyQuaternion(turnQ).add(p);
+  controls.target.sub(p).applyQuaternion(turnQ).add(p);
+}
+const endFinger = e => { fingers.delete(e.pointerId); two = fingers.size === 2 ? { ...twoNow(), sum: 0, on: false } : null; };
 canvas.addEventListener('pointerdown', e => {
   if (e.pointerType !== 'touch') return;
   fingers.set(e.pointerId, [e.clientX, e.clientY]);
-  twist = fingers.size === 2 ? { last: fingerAngle(), sum: 0, on: false } : null;
+  two = fingers.size === 2 ? { ...twoNow(), sum: 0, on: false } : null;
 });
 canvas.addEventListener('pointermove', e => {
   if (!fingers.has(e.pointerId)) return;
   fingers.set(e.pointerId, [e.clientX, e.clientY]);
-  if (!twist || tween) return;
-  const a = fingerAngle(), d = Math.atan2(Math.sin(a - twist.last), Math.cos(a - twist.last));
-  twist.last = a; twist.sum += d;
-  if (!twist.on && Math.abs(twist.sum) > 0.25) twist.on = true;   // 약 15° 넘게 비틀어야 회전 시작
-  else if (twist.on) orbitBy(d, 0);
+  if (!two || fingers.size !== 2 || tween) return;
+  const s = twoNow();
+  // 1) 이동: 전에 손가락 가운데 밑에 있던 땅을 지금 가운데 밑으로
+  const p0 = groundUnder(two.mid), p1 = groundUnder(s.mid);
+  if (p0 && p1) {
+    const d = p0.sub(p1); d.y = 0;
+    d.clampLength(0, angles().radius * 0.5);  // 하늘 쪽이 잡혀 크게 튀는 것 막기
+    controls.target.add(d); camera.position.add(d);
+  }
+  // 2) 확대: 손가락 사이가 벌어진 만큼, 손가락 가운데를 기준으로
+  if (two.dist > 20 && s.dist > 20) zoomAt(s.mid, two.dist / s.dist);
+  // 3) 회전: 손가락 가운데 밑의 땅을 중심으로
+  const da = Math.atan2(Math.sin(s.ang - two.ang), Math.cos(s.ang - two.ang));
+  two.sum += da;
+  if (!two.on && Math.abs(two.sum) > 0.17) two.on = true;
+  else if (two.on && da) turnAround(groundUnder(s.mid) ?? controls.target.clone(), da);
+  camera.lookAt(controls.target);
+  Object.assign(two, s);
+  wake();
 });
 for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, endFinger);
 
@@ -1224,7 +1249,7 @@ canvas.releasePointerCapture = function (id) { try { HTMLElement.prototype.relea
 function flushTouches(e) {
   if (e.touches.length) return;
   for (const id of [...liveTouches]) canvas.dispatchEvent(new PointerEvent('pointerup', { pointerId: id, pointerType: 'touch', isPrimary: true }));
-  liveTouches.clear(); fingers.clear(); twist = null;
+  liveTouches.clear(); fingers.clear(); two = null;
 }
 window.addEventListener('touchend', flushTouches, true);
 window.addEventListener('touchcancel', flushTouches, true);
@@ -1261,8 +1286,35 @@ stage.addEventListener('gesturechange', e => {
   gestureBase = { rot: e.rotation, scale: e.scale };
 });
 stage.addEventListener('gestureend', e => { e.preventDefault(); gestureBase = null; });
-// 아이폰: 판이나 버튼 위에서 핀치해도 화면(페이지) 자체가 확대되지 않게
-for (const t of ['gesturestart', 'gesturechange']) document.addEventListener(t, e => e.preventDefault(), { passive: false });
+// ---------- 휴대폰: 웹페이지 자체가 확대되는 것 막기 ----------
+// 아이폰 Safari는 '확대 금지' 설정을 무시하고, 두 번 톡톡 누르거나 핀치하면 페이지 전체를 확대함
+const vv = window.visualViewport;
+const pageZoomed = () => !!vv && vv.scale > 1.01;
+// 1) 핀치: 판이나 버튼 위에서 핀치해도 페이지가 커지지 않게. 단, 이미 커져 있으면 되돌릴 수 있게 막지 않음
+for (const t of ['gesturestart', 'gesturechange']) document.addEventListener(t, e => { if (!pageZoomed()) e.preventDefault(); }, { passive: false });
+// 2) 두 번 톡톡: 빠르게 두 번 누른 두 번째 손가락은 브라우저에 넘기지 않음 (버튼·목록은 대신 눌러 줌)
+//    지도와 이름표는 손가락 신호(pointer)로 따로 처리하므로 대신 누를 필요 없음
+let lastTapEnd = 0;
+document.addEventListener('touchend', e => {
+  if (e.touches.length || e.changedTouches.length !== 1) return;
+  const now = performance.now(), quick = now - lastTapEnd < 350;
+  lastTapEnd = now;
+  const el = e.target instanceof Element ? e.target : e.target.parentElement;
+  if (!quick || !el || el.closest('input, textarea, select, [contenteditable]')) return;
+  e.preventDefault();
+  if (el !== canvas && !el.closest('#labels')) el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));   // 버튼 안 아이콘(SVG)도 눌리게
+}, { passive: false });
+// 3) 그래도 커져 버렸으면 손가락을 뗀 뒤 원래 크기로 되돌림 (화면 설정을 다시 넣으면 Safari가 맞춰 줌)
+const vpMeta = document.querySelector('meta[name=viewport]'), VP = vpMeta.content;
+function unzoomPage() {
+  if (!pageZoomed() || liveTouches.size) return;
+  vpMeta.content = VP.replace('maximum-scale=1', 'maximum-scale=1.0001');
+  setTimeout(() => { vpMeta.content = VP; window.scrollTo(0, 0); }, 50);
+}
+let unzoomTimer = 0;
+const unzoomSoon = () => { clearTimeout(unzoomTimer); unzoomTimer = setTimeout(unzoomPage, 400); };
+vv?.addEventListener('resize', () => { if (pageZoomed()) unzoomSoon(); });
+window.addEventListener('touchend', e => { if (!e.touches.length && pageZoomed()) unzoomSoon(); });
 
 // ---------- 각도 ----------
 const tilt = $('tilt'), tiltOut = $('tiltOut');
